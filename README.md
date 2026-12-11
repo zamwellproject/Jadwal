@@ -1,0 +1,45 @@
+# Jadwal
+
+A mobile-first schedule planner designed for the web (PWA) and native Android/iOS shells (Capacitor).
+
+## Project status
+
+- [x] Phase 1 foundation: architecture, Google Apps Script API, closed authentication, and Sheets schema.
+- [ ] Phase 2: responsive React UI, progress rings, schedule editor, and recurrence UX.
+- [ ] Phase 3: PWA, Capacitor, local/push notifications, and native home-screen widgets.
+
+## Architecture
+
+```text
+Jadwal/
+├── frontend/                 # Vite + React + TypeScript client (Phase 2)
+├── backend/
+│   └── apps-script/
+│       ├── Code.gs           # Google Apps Script JSON API + auth + CRUD
+│       └── README.md         # Deployment and admin instructions
+├── docs/
+│   └── ARCHITECTURE.md       # Data model, API contract, security decisions
+├── .gitignore
+└── README.md
+```
+
+The browser/mobile client talks only to the Apps Script API. It never reads or writes Google Sheets directly.
+
+## Phase 1 quick start
+
+1. Create a Google Spreadsheet for this application.
+2. Open **Extensions → Apps Script** and paste `backend/apps-script/Code.gs` into the project.
+3. Set the Script Property `SPREADSHEET_ID` to the spreadsheet ID.
+4. Run `setupDatabase()` once from the Apps Script editor and authorize it.
+5. Run `adminCreateUser(username, password, displayName)` from the editor for each user. There is no public registration endpoint.
+6. Deploy as a **Web app**, executing as the deployment owner. Restrict access according to your deployment policy; the API itself still requires application login for all user data.
+7. Copy the deployment URL into the future frontend environment as `VITE_API_URL`.
+
+See [backend deployment instructions](backend/apps-script/README.md) and [architecture/API contract](docs/ARCHITECTURE.md).
+
+## Security notes
+
+- Passwords are stored as salted SHA-256 hashes, never plaintext. For higher-risk production deployments, move authentication to a managed identity/backend using a deliberately slow password KDF (e.g. Argon2id/scrypt); Apps Script does not provide a native Argon2 implementation.
+- Session tokens are HMAC-signed, expire, and are validated on every protected request. The signing secret is stored in Script Properties.
+- Every schedule operation is scoped to the authenticated `user_id`.
+- Never commit spreadsheet IDs, deployment URLs, API secrets, or user credentials.
