@@ -3,9 +3,10 @@
  *
  * Spreadsheet is configured directly below in CONFIG.SPREADSHEET_ID.
  *
- * Run setupDatabase() once, then provision accounts with adminCreateUser().
- * Deploy as a Web App (execute as deployment owner). All user-data operations
- * require a signed session token; there is intentionally no public sign-up.
+ * Run setupDatabase() once. Bootstrap the single primary admin with a dedicated
+ * Users row (role=admin, status=pending_setup) and one-time Script Property.
+ * Ordinary users are created only through the authenticated admin panel.
+ * Deploy as a Web App (execute as deployment owner).
  */
 
 const CONFIG = Object.freeze({
@@ -14,7 +15,7 @@ const CONFIG = Object.freeze({
   SCHEDULES_SHEET: 'Schedules',
   SESSION_TTL_SECONDS: 60 * 60 * 24 * 14,
   TOKEN_ISSUER: 'jadwal-api',
-  USERS_HEADERS: ['user_id', 'username', 'password_hash', 'display_name', 'status', 'password_temp'],
+  USERS_HEADERS: ['user_id', 'username', 'password_hash', 'display_name', 'status', 'password_temp', 'role', 'created_at', 'updated_at', 'must_change_password', 'session_version'],
   SCHEDULES_HEADERS: [
     'schedule_id', 'user_id', 'title', 'label', 'date', 'start_time',
     'duration_min', 'is_completed', 'repeat_rule', 'reminder_offset'
@@ -33,20 +34,31 @@ function doPost(e) {
     const action = String(body.action || '');
     let result;
 
-    if (action === 'auth.login') {
+    if (action === 'auth.bootstrapAdmin') {
+      result = bootstrapAdmin_(body);
+    } else if (action === 'auth.login') {
       result = login_(body);
     } else if (action === 'auth.me') {
       result = { user: requireSession_(body.token) };
     } else if (action === 'auth.logout') {
-      // Tokens are stateless. Logout is client-side token disposal; expiration
-      // bounds the lifetime. A future phase may add a revocation store.
+      const user = requireSession_(body.token);
+      revokeSessions_(user.user_id);
       result = { logged_out: true };
     } else {
       const user = requireSession_(body.token);
+      if (user.must_change_password && action !== 'auth.changePassword') throw apiError_('PASSWORD_CHANGE_REQUIRED','Ganti password sementara sebelum menggunakan aplikasi.');
       switch (action) {
         case 'auth.changePassword':
           result = changePassword_(user.user_id, body.current_password, body.new_password);
           break;
+        case 'admin.users.list':
+          requireAdmin_(user); result = { users: adminListUsers_() }; break;
+        case 'admin.users.create':
+          requireAdmin_(user); result = { user: adminCreateUser_(body.username, body.password, body.display_name) }; break;
+        case 'admin.users.setStatus':
+          requireAdmin_(user); result = { updated: adminSetUserStatus_(body.user_id, body.status) }; break;
+        case 'admin.users.resetPassword':
+          requireAdmin_(user); result = { updated: adminResetPassword_(body.user_id, body.password) }; break;
         case 'schedules.list':
           result = { schedules: listSchedules_(user.user_id, body) };
           break;
@@ -91,92 +103,76 @@ function setupDatabase() {
 }
 
 /**
- * Admin-only account provisioning. Run manually in Apps Script editor.
- * Example: adminCreateUser('azzam', 'a-long-unique-password', 'Azzam')
- * This function is not exposed through doPost.
+ * One-time admin bootstrap and authenticated admin account management.
  */
-function adminCreateUser(username, password, displayName) {
-  const cleanUsername = normalizeUsername_(username);
-  validatePassword_(password);
-  if (!displayName || !String(displayName).trim()) {
-    throw new Error('displayName wajib diisi.');
-  }
-
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+function bootstrapAdmin_(body) {
+  const props=PropertiesService.getScriptProperties(), code=String(body.activation_code||'');
+  const expected=props.getProperty('ADMIN_BOOTSTRAP_CODE');
+  if(!expected || expected.length<24 || !constantTimeEqual_(code,expected)) throw apiError_('INVALID_ACTIVATION','Kode aktivasi tidak valid.');
+  const password=String(body.password||''); validatePassword_(password);
+  const lock=LockService.getScriptLock(); lock.waitLock(10000);
   try {
-    const sheet = sheet_(CONFIG.USERS_SHEET);
-    const rows = readRows_(sheet);
-    if (rows.some(row => normalizeUsername_(row.username) === cleanUsername)) {
-      throw new Error('Username sudah digunakan.');
-    }
-    const userId = Utilities.getUuid();
-    sheet.appendRow([
-      userId,
-      cleanUsername,
-      passwordHash_(password),
-      String(displayName).trim(),
-      'active',
-      ''
-    ]);
-    return { user_id: userId, username: cleanUsername };
-  } finally {
-    lock.releaseLock();
-  }
+    const sh=sheet_(CONFIG.USERS_SHEET), rows=readRows_(sh);
+    const admins=rows.filter(r=>String(r.role)==='admin');
+    if(admins.some(r=>String(r.status)==='active')) throw apiError_('BOOTSTRAP_CLOSED','Admin utama sudah aktif.');
+    if(admins.length!==1 || String(admins[0].status)!=='pending_setup') throw apiError_('BOOTSTRAP_NOT_READY','Harus ada tepat satu baris admin berstatus pending_setup dan tidak ada baris admin lain.');
+    const row=admins[0];
+    if(!normalizeUsername_(row.username) || !String(row.display_name||'').trim()) throw apiError_('BOOTSTRAP_NOT_READY','Username dan display_name pada baris admin wajib diisi.');
+    if(rows.some(r=>r!==row && normalizeUsername_(r.username)===normalizeUsername_(row.username))) throw apiError_('USERNAME_TAKEN','Username admin sudah digunakan baris lain.');
+    const rowNum=rows.indexOf(row)+2, h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    const put=(k,v)=>sh.getRange(rowNum,h.indexOf(k)+1).setValue(v);
+    put('user_id',row.user_id||Utilities.getUuid()); put('password_hash',passwordHash_(password));
+    put('status','active'); put('created_at',row.created_at||new Date()); put('updated_at',new Date()); put('session_version',0);
+    props.deleteProperty('ADMIN_BOOTSTRAP_CODE');
+    return {admin_activated:true,username:String(row.username)};
+  } finally {lock.releaseLock();}
 }
-
-/** Optional admin helper to deactivate an account from the editor. */
-function adminSetUserStatus(username, status) {
-  if (!['active', 'inactive'].includes(status)) throw new Error('Status tidak valid.');
-  const target = normalizeUsername_(username);
-  const sheet = sheet_(CONFIG.USERS_SHEET);
-  const values = sheet.getDataRange().getValues();
-  const headers = values.shift();
-  const idx = headers.indexOf('username');
-  const statusIdx = headers.indexOf('status');
-  for (let i = 0; i < values.length; i++) {
-    if (normalizeUsername_(values[i][idx]) === target) {
-      sheet.getRange(i + 2, statusIdx + 1).setValue(status);
-      return true;
-    }
-  }
-  throw new Error('Pengguna tidak ditemukan.');
+function adminCreateUser_(username,password,displayName) {
+  const clean=normalizeUsername_(username); validatePassword_(String(password||''));
+  if(!/^[a-z0-9._-]{3,40}$/.test(clean)) throw apiError_('VALIDATION_ERROR','Username harus 3–40 karakter (huruf, angka, titik, _ atau -).');
+  if(!String(displayName||'').trim()) throw apiError_('VALIDATION_ERROR','Nama tampilan wajib diisi.');
+  const lock=LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const sh=sheet_(CONFIG.USERS_SHEET), rows=readRows_(sh);
+    if(rows.some(r=>normalizeUsername_(r.username)===clean)) throw apiError_('USERNAME_TAKEN','Username sudah digunakan.');
+    const h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    const obj={user_id:Utilities.getUuid(),username:clean,password_hash:passwordHash_(String(password)),display_name:String(displayName).trim(),status:'active',password_temp:'',role:'user',created_at:new Date(),updated_at:new Date(),must_change_password:false,session_version:0};
+    sh.appendRow(h.map(k=>Object.prototype.hasOwnProperty.call(obj,k)?obj[k]:''));
+    return {user_id:obj.user_id,username:clean,display_name:obj.display_name,status:obj.status,role:obj.role};
+  } finally {lock.releaseLock();}
 }
-
+function adminListUsers_() {
+  return readRows_(sheet_(CONFIG.USERS_SHEET)).map(r=>({user_id:String(r.user_id||''),username:String(r.username||''),display_name:String(r.display_name||''),status:String(r.status||''),role:String(r.role||'user'),created_at:r.created_at||null}));
+}
+function adminSetUserStatus_(userId,status) {
+  if(!['active','inactive'].includes(status)) throw apiError_('VALIDATION_ERROR','Status tidak valid.');
+  const sh=sheet_(CONFIG.USERS_SHEET),d=sh.getDataRange().getValues(),h=d[0],id=h.indexOf('user_id'),role=h.indexOf('role'),st=h.indexOf('status'),ver=h.indexOf('session_version'),upd=h.indexOf('updated_at');
+  const i=d.findIndex((r,n)=>n>0&&String(r[id])===String(userId));
+  if(i<1) throw apiError_('NOT_FOUND','Pengguna tidak ditemukan.');
+  if(String(d[i][role])==='admin') throw apiError_('FORBIDDEN','Admin utama tidak dapat diubah dari panel pengguna.');
+  sh.getRange(i+1,st+1).setValue(status); if(ver>=0) sh.getRange(i+1,ver+1).setValue(Number(d[i][ver]||0)+1); if(upd>=0) sh.getRange(i+1,upd+1).setValue(new Date());
+  return true;
+}
+function adminResetPassword_(userId,password) {
+  validatePassword_(String(password||''));
+  const sh=sheet_(CONFIG.USERS_SHEET),d=sh.getDataRange().getValues(),h=d[0],id=h.indexOf('user_id'),role=h.indexOf('role'),hash=h.indexOf('password_hash'),must=h.indexOf('must_change_password'),ver=h.indexOf('session_version'),upd=h.indexOf('updated_at');
+  const i=d.findIndex((r,n)=>n>0&&String(r[id])===String(userId));
+  if(i<1) throw apiError_('NOT_FOUND','Pengguna tidak ditemukan.');
+  if(String(d[i][role])==='admin') throw apiError_('FORBIDDEN','Reset admin utama tidak tersedia dari panel pengguna.');
+  sh.getRange(i+1,hash+1).setValue(passwordHash_(String(password))); if(must>=0) sh.getRange(i+1,must+1).setValue(true); if(ver>=0) sh.getRange(i+1,ver+1).setValue(Number(d[i][ver]||0)+1); if(upd>=0) sh.getRange(i+1,upd+1).setValue(new Date());
+  return true;
+}
+function requireAdmin_(user) { if(!user||user.role!=='admin') throw apiError_('FORBIDDEN','Akses khusus admin.'); }
+function revokeSessions_(userId) {
+  const sh=sheet_(CONFIG.USERS_SHEET),d=sh.getDataRange().getValues(),h=d[0],id=h.indexOf('user_id'),ver=h.indexOf('session_version');
+  const i=d.findIndex((r,n)=>n>0&&String(r[id])===String(userId)); if(i>0) sh.getRange(i+1,ver+1).setValue(Number(d[i][ver]||0)+1);
+}
+function adminCreateUser() { throw new Error('Gunakan panel admin Jadwal untuk membuat akun pengguna.'); }
 function onEdit(e) {
-  if (!e || !e.range) return;
-  const sheet = e.range.getSheet();
-  if (sheet.getName() !== CONFIG.USERS_SHEET || e.range.getRow() < 2) return;
-  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-  const tempIdx = headers.indexOf('password_temp');
-  if (tempIdx < 0 || e.range.getColumn() !== tempIdx + 1) return;
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(5000)) return;
-  try {
-    const rowNum = e.range.getRow();
-    const tempCell = sheet.getRange(rowNum, tempIdx + 1);
-    const temporaryPassword = String(tempCell.getValue() || '');
-    if (!temporaryPassword) return;
-    try {
-      validatePassword_(temporaryPassword);
-      const row = rowToObject_(headers, sheet.getRange(rowNum, 1, 1, headers.length).getValues()[0]);
-      const username = normalizeUsername_(row.username);
-      if (!username || !String(row.display_name || '').trim()) throw new Error('Isi username dan display_name terlebih dahulu.');
-      const rows = readRows_(sheet);
-      if (rows.some((item, i) => i !== rowNum - 2 && normalizeUsername_(item.username) === username)) throw new Error('Username sudah digunakan.');
-      if (!row.user_id) sheet.getRange(rowNum, headers.indexOf('user_id') + 1).setValue(Utilities.getUuid());
-      sheet.getRange(rowNum, headers.indexOf('username') + 1).setValue(username);
-      const statusIdx = headers.indexOf('status');
-      if (statusIdx >= 0 && !row.status) sheet.getRange(rowNum, statusIdx + 1).setValue('active');
-      sheet.getRange(rowNum, headers.indexOf('password_hash') + 1).setValue(passwordHash_(temporaryPassword));
-      tempCell.clearContent();
-      sheet.getParent().toast('Password diproses; password_temp dikosongkan.', 'Jadwal', 5);
-    } catch (err) {
-      tempCell.clearContent();
-      sheet.getParent().toast('Gagal memproses akun: ' + err.message, 'Jadwal', 8);
-      console.error(err);
-    }
-  } finally { lock.releaseLock(); }
+  if(!e||!e.range) return;
+  const sh=e.range.getSheet(); if(sh.getName()!==CONFIG.USERS_SHEET) return;
+  const h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0],idx=h.indexOf('password_temp');
+  if(idx>=0&&e.range.getColumn()===idx+1&&e.range.getRow()>1) sh.getParent().toast('password_temp tidak digunakan. Buat akun melalui panel admin Jadwal.','Jadwal',8);
 }
 
 function changePassword_(userId, currentPassword, newPassword) {
@@ -189,7 +185,11 @@ function changePassword_(userId, currentPassword, newPassword) {
   const rowIndex = data.findIndex((row, i) => i > 0 && String(row[idIdx]) === userId);
   if (rowIndex < 1 || !verifyPassword_(String(currentPassword || ''), data[rowIndex][hashIdx])) throw apiError_('INVALID_CREDENTIALS', 'Password saat ini salah.');
   sheet.getRange(rowIndex + 1, hashIdx + 1).setValue(passwordHash_(String(newPassword)));
-  return { password_changed: true };
+  const h=data[0], vi=h.indexOf('session_version'), ui=h.indexOf('updated_at'), mi=h.indexOf('must_change_password');
+  if(vi>=0) sheet.getRange(rowIndex+1,vi+1).setValue(Number(data[rowIndex][vi]||0)+1);
+  if(ui>=0) sheet.getRange(rowIndex+1,ui+1).setValue(new Date());
+  if(mi>=0) sheet.getRange(rowIndex+1,mi+1).setValue(false);
+  return { password_changed: true, re_login_required: true };
 }
 
 function login_(body) {
@@ -207,7 +207,9 @@ function login_(body) {
   const user = {
     user_id: String(account.user_id),
     username: String(account.username),
-    display_name: String(account.display_name)
+    display_name: String(account.display_name),
+    role: String(account.role || 'user'),
+    must_change_password: account.must_change_password === true || String(account.must_change_password) === 'true'
   };
   const now = Math.floor(Date.now() / 1000);
   const token = signToken_({
@@ -215,7 +217,8 @@ function login_(body) {
     sub: user.user_id,
     username: user.username,
     iat: now,
-    exp: now + CONFIG.SESSION_TTL_SECONDS
+    exp: now + CONFIG.SESSION_TTL_SECONDS,
+    ver: Number(account.session_version || 0)
   });
   return { token: token, expires_at: now + CONFIG.SESSION_TTL_SECONDS, user: user };
 }
@@ -224,13 +227,15 @@ function requireSession_(token) {
   const claims = verifyToken_(String(token || ''));
   const rows = readRows_(sheet_(CONFIG.USERS_SHEET));
   const account = rows.find(row => String(row.user_id) === claims.sub);
-  if (!account || account.status !== 'active') {
+  if (!account || account.status !== 'active' || Number(account.session_version || 0) !== Number(claims.ver || 0)) {
     throw apiError_('UNAUTHORIZED', 'Sesi tidak valid atau akun tidak aktif.');
   }
   return {
     user_id: String(account.user_id),
     username: String(account.username),
-    display_name: String(account.display_name)
+    display_name: String(account.display_name),
+    role: String(account.role || 'user'),
+    must_change_password: account.must_change_password === true || String(account.must_change_password) === 'true'
   };
 }
 
@@ -484,9 +489,8 @@ function ensureSheet_(ss, name, headers) {
   if (sheet.getLastRow() === 0) sheet.appendRow(headers);
   else {
     const existing = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-    const compatible = existing.length <= headers.length && existing.every((header, i) => headers[i] === header);
-    if (!compatible) throw new Error('Header tab ' + name + ' tidak sesuai. Expected prefix: ' + headers.join(', '));
-    if (existing.length < headers.length) sheet.getRange(1, existing.length + 1, 1, headers.length - existing.length).setValues([headers.slice(existing.length)]);
+    const missing = headers.filter(header => existing.indexOf(header) < 0);
+    if (missing.length) sheet.getRange(1, existing.length + 1, 1, missing.length).setValues([missing]);
   }
   sheet.setFrozenRows(1);
 }
@@ -508,7 +512,7 @@ function normalizeUsername_(value) {
 }
 function validatePassword_(password) {
   if (typeof password !== 'string' || password.length < 12) {
-    throw new Error('Password minimal 12 karakter.');
+    throw apiError_('VALIDATION_ERROR','Password minimal 12 karakter.');
   }
 }
 function apiError_(code, message) {

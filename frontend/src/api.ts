@@ -1,4 +1,5 @@
-export type User = { user_id: string; username: string; display_name: string };
+export type User = { user_id: string; username: string; display_name: string; role: 'admin' | 'user'; must_change_password?: boolean };
+export type ManagedUser = { user_id:string; username:string; display_name:string; status:string; role:string; created_at:string|null };
 export type Schedule = {
   schedule_id: string; user_id: string; title: string; label: string; date: string;
   start_time: string; duration_min: number; is_completed: boolean;
@@ -19,6 +20,11 @@ async function request<T>(body: Record<string, unknown>): Promise<T> {
 }
 export const api = {
   login: (username: string, password: string) => request<{ token: string; user: User }>({ action: 'auth.login', username, password }),
+  bootstrapAdmin: (activation_code:string,password:string) => request<{admin_activated:boolean;username:string}>({action:'auth.bootstrapAdmin',activation_code,password}),
+  adminUsers: (token:string) => request<{users:ManagedUser[]}>({action:'admin.users.list',token}),
+  adminCreateUser: (token:string,username:string,password:string,display_name:string) => request<{user:ManagedUser}>({action:'admin.users.create',token,username,password,display_name}),
+  adminSetUserStatus: (token:string,user_id:string,status:'active'|'inactive') => request<{updated:boolean}>({action:'admin.users.setStatus',token,user_id,status}),
+  adminResetPassword: (token:string,user_id:string,password:string) => request<{updated:boolean}>({action:'admin.users.resetPassword',token,user_id,password}),
   me: (token: string) => request<{ user: User }>({ action: 'auth.me', token }),
   list: (token: string) => request<{ schedules: Schedule[] }>({ action: 'schedules.list', token }),
   create: (token: string, schedule: Omit<Schedule, 'schedule_id' | 'user_id' | 'is_completed'>) => request<{ schedule: Schedule }>({ action: 'schedules.create', token, schedule }),
