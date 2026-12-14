@@ -42,8 +42,10 @@ function App() {
   const [confirmPassword, setConfirmPassword] = useState('');
 
   const refresh = async (activeToken: string) => {
-    const [me, data] = await Promise.all([api.me(activeToken), api.list(activeToken)]);
-    setUser(me.user); setItems(data.schedules);
+    const me = await api.me(activeToken);
+    setUser(me.user);
+    if (me.user.must_change_password) { setItems([]); setPasswordModal(true); return; }
+    const data = await api.list(activeToken); setItems(data.schedules);
   };
   useEffect(() => { if (token) refresh(token).catch(e => { setError(e.message); clearToken(); setToken(null); }); }, []);
   const dayItems = useMemo(() => items.filter(x => x.date === selected).sort((a,b)=>a.start_time.localeCompare(b.start_time)), [items,selected]);
@@ -61,7 +63,7 @@ function App() {
     catch(e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
-  const submitLogin = async (e: FormEvent) => { e.preventDefault(); setBusy(true);setError('');try{const result=await api.login(username,password);saveToken(result.token);setToken(result.token);setUser(result.user);const data=await api.list(result.token);setItems(data.schedules);}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
+  const submitLogin = async (e: FormEvent) => { e.preventDefault(); setBusy(true);setError('');try{const result=await api.login(username,password);saveToken(result.token);setToken(result.token);setUser(result.user);if(result.user.must_change_password){setPasswordModal(true);setItems([]);}else{const data=await api.list(result.token);setItems(data.schedules);}}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
   const saveSchedule = async (e: FormEvent) => { e.preventDefault(); if(!token)return;setBusy(true);setError('');try{if(editing) await api.update(token,editing.schedule_id,draft);else await api.create(token,draft);await refresh(token);setModal(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
   const toggle = async (item: Schedule) => { if(!token)return; try{await api.complete(token,item.schedule_id,!item.is_completed);setItems(prev=>prev.map(x=>x.schedule_id===item.schedule_id?{...x,is_completed:!x.is_completed}:x));}catch(e){setError((e as Error).message);} };
   const remove = async () => { if(!token||!editing)return; if(!confirm('Hapus jadwal ini?'))return;try{await api.remove(token,editing.schedule_id);setItems(prev=>prev.filter(x=>x.schedule_id!==editing.schedule_id));setModal(false);}catch(e){setError((e as Error).message);} };
