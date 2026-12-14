@@ -14,7 +14,7 @@ In Apps Script → **Project Settings** → **Script Properties**, add:
 
 Paste `Code.gs` into the Apps Script project. Run `setupDatabase()` once and grant spreadsheet access.
 
-It creates exactly two tabs:
+It creates exactly two tabs. If Users already has the previous five-column header, rerun setupDatabase() to append password_temp:
 
 ### Users
 
@@ -24,7 +24,7 @@ It creates exactly two tabs:
 | `username` | normalized lowercase username |
 | `password_hash` | `salt:sha256(salt + password)`; never plaintext |
 | `display_name` | name shown in the app |
-| `status` | `active` or `inactive` |
+| `status` | `active` or `inactive`; defaults to `active` |\n| `password_temp` | One-time admin input for account creation/reset; the edit trigger hashes it and clears the cell |
 
 ### Schedules
 
@@ -36,17 +36,15 @@ Allowed values:
 
 Dates use `YYYY-MM-DD`; times use 24-hour `HH:mm`.
 
-## 2. Provision accounts (admin only)
+## 2. Account administration (primary admin only)
 
-Run from the Apps Script editor, not from the public API:
+Share the spreadsheet with only the primary admin as an editor. Spreadsheet sharing is the account-management boundary.
 
-```javascript
-adminCreateUser('username', 'a-unique-password-of-12-chars-or-more', 'Display Name');
-adminSetUserStatus('username', 'inactive'); // or active
-```
+To create an account, add a row in `Users` and fill `username`, `display_name`, `status` (`active` or `inactive`), and `password_temp` (minimum 12 characters). Editing `password_temp` creates a UUID for a new row if needed, writes a salted hash to `password_hash`, and clears the temporary cell. For an existing row, it resets that user's password. Change `status` to deactivate/reactivate an account.
 
-There is deliberately no `auth.register` action. Passwords are never returned by the API.
+Security note: clearing a cell does not guarantee removal from Google Sheets version history. Keep spreadsheet edit access restricted to the primary admin. A dedicated admin-only password form would be safer than entering temporary passwords in cells.
 
+There is no public registration or forgot-password endpoint. Passwords are never returned by the API.
 ## 3. Deploy
 
 1. Select **Deploy → New deployment → Web app**.
@@ -109,7 +107,19 @@ Delete:
 { "action": "schedules.delete", "token": "<session-token>", "schedule_id": "<uuid>" }
 ```
 
-Current action list: `auth.login`, `auth.me`, `auth.logout`, `schedules.list`, `schedules.create`, `schedules.update`, `schedules.complete`, `schedules.delete`.
+Password change (requires a valid session, current password, and a new password of at least 12 characters):
+
+```json
+{
+  "action": "auth.changePassword",
+  "token": "<session-token>",
+  "current_password": "...",
+  "new_password": "..."
+}
+```
+
+If a user cannot log in, only the primary admin can reset the password using `password_temp`.
+Current action list: `auth.login`, `auth.me`, `auth.logout`, `auth.changePassword`, `schedules.list`, `schedules.create`, `schedules.update`, `schedules.complete`, `schedules.delete`.
 
 ## 5. Important security and platform limitations
 
