@@ -28,7 +28,7 @@ Dates use `YYYY-MM-DD`; times use 24-hour `HH:mm`.
 
 ## 2. Provision the one primary admin
 
-Do this only after the reviewed branch has been merged and its backend code has been copied into Apps Script.
+Do this only after the current `main` backend code has been copied into Apps Script and verified.
 
 1. In Apps Script **Project Settings → Script Properties**, create `ADMIN_BOOTSTRAP_CODE` with a random secret of at least 24 characters (use 32 or more). Do not share or commit it.
 2. In the `Users` tab, create exactly one row with values entered under the matching headers:
@@ -47,7 +47,7 @@ Bootstrap is intended to run once. Do not create multiple admin rows. If activat
 
 Only the authenticated primary admin can use the app's **Manajemen pengguna** panel to create, activate/deactivate, and reset ordinary user accounts. Do not add user rows manually in Sheets.
 
-- Use a unique username and a temporary password of at least 12 characters.
+- Use a unique username and a temporary password of at least 12 characters. New accounts must change this temporary password at first login.
 - Password reset increments the user's session version and sets `must_change_password=true`; the user must change it at next login.
 - Users can also change their own password after login.
 - There is no public signup or public forgot-password endpoint.
