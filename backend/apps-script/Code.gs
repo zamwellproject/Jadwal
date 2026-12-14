@@ -242,11 +242,12 @@ function requireSession_(token) {
 function listSchedules_(userId, filters) {
   const from = filters.from ? validDate_(filters.from) : null;
   const to = filters.to ? validDate_(filters.to) : null;
+  // Normalize spreadsheet Date cells before filtering: String(Date) is not YYYY-MM-DD.
   return readRows_(sheet_(CONFIG.SCHEDULES_SHEET))
-    .filter(row => String(row.user_id) === userId)
-    .filter(row => !from || String(row.date) >= from)
-    .filter(row => !to || String(row.date) <= to)
     .map(normalizeSchedule_)
+    .filter(row => row.user_id === userId)
+    .filter(row => !from || row.date >= from)
+    .filter(row => !to || row.date <= to)
     .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
 }
 
@@ -278,7 +279,8 @@ function updateSchedule_(userId, scheduleId, patch) {
     const rowIndex = data.findIndex((row, i) => i > 0 &&
       String(row[idIdx]) === String(scheduleId) && String(row[userIdx]) === userId);
     if (rowIndex < 1) throw apiError_('NOT_FOUND', 'Jadwal tidak ditemukan.');
-    const current = rowToObject_(headers, data[rowIndex]);
+    // Convert any Sheets Date cells to API strings before merging a partial update.
+    const current = normalizeSchedule_(rowToObject_(headers, data[rowIndex]));
     const merged = validateSchedule_(Object.assign({}, current, patch), true);
     const next = Object.assign({}, current, merged);
     sheet.getRange(rowIndex + 1, 1, 1, headers.length).setValues([scheduleToRow_(next)]);
@@ -382,7 +384,7 @@ function normalizeSchedule_(row) {
     title: String(row.title),
     label: String(row.label || ''),
     date: normalizeDateCell_(row.date),
-    start_time: String(row.start_time),
+    start_time: normalizeTimeCell_(row.start_time),
     duration_min: Number(row.duration_min),
     is_completed: row.is_completed === true || String(row.is_completed) === 'true',
     repeat_rule: String(row.repeat_rule),
@@ -401,7 +403,20 @@ function validDate_(value) {
 }
 
 function normalizeDateCell_(value) {
-  if (value instanceof Date) return Utilities.formatDate(value, 'UTC', 'yyyy-MM-dd');
+  // Google Sheets returns date-formatted cells as Date objects at the spreadsheet timezone.
+  // Formatting them as UTC can shift the calendar date (e.g. 14 Dec becomes 13 Dec in UTC+7).
+  if (value instanceof Date) {
+    return Utilities.formatDate(value, spreadsheet_().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
+  }
+  return String(value);
+}
+
+function normalizeTimeCell_(value) {
+  // A time-formatted Sheets cell is also returned as a Date based on 30 Dec 1899.
+  // Return only HH:mm so the frontend never receives the 1899 date portion.
+  if (value instanceof Date) {
+    return Utilities.formatDate(value, spreadsheet_().getSpreadsheetTimeZone(), 'HH:mm');
+  }
   return String(value);
 }
 
