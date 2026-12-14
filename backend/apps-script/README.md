@@ -41,6 +41,7 @@ To create an account, add a row in `Users` and fill `username`, `display_name`, 
 Security note: clearing a cell does not guarantee removal from Google Sheets version history. Keep spreadsheet edit access restricted to the primary admin. A dedicated admin-only password form would be safer than entering temporary passwords in cells.
 
 There is no public registration or forgot-password endpoint. Passwords are never returned by the API.
+
 ## 3. Deploy
 
 1. Select **Deploy → New deployment → Web app**.
