@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, Clock3, LogOut, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, LogOut, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { api, clearToken, getToken, saveToken, type Schedule, type User } from './api';
 
 const today = new Date();
@@ -15,7 +15,7 @@ const templates = [
 type Draft = { title: string; label: string; date: string; start_time: string; duration_min: number; repeat_rule: Schedule['repeat_rule']; reminder_offset: string };
 const blankDraft = (date: string): Draft => ({ title: '', label: 'Pribadi', date, start_time: '09:00', duration_min: 30, repeat_rule: 'once', reminder_offset: '5' });
 function ProgressRing({ value, label, detail }: { value: number; label: string; detail: string }) {
-  const radius = 34, circumference = 2 * Math.PI * radius;
+  const radius = 34;
   return <div className="ring-card"><div className="ring" style={{ background: `conic-gradient(#20211f ${Math.min(100,value)*3.6}deg, #e7e7e2 0deg)` }}><div className="ring-inner"><strong>{Math.round(value)}%</strong></div></div><div><span className="eyebrow">{label}</span><p className="ring-detail">{detail}</p></div></div>;
 }
 function App() {
