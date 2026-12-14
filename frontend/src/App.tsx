@@ -1,0 +1,76 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, Clock3, LogOut, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { api, clearToken, getToken, saveToken, type Schedule, type User } from './api';
+
+const today = new Date();
+const iso = (d: Date) => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+const dateFromISO = (s: string) => new Date(s + 'T12:00:00');
+const weekday = new Intl.DateTimeFormat('id-ID', { weekday: 'long' });
+const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' });
+const templates = [
+  { title: 'Fokus kerja', label: 'Produktif', start_time: '09:00', duration_min: 60 },
+  { title: 'Olahraga', label: 'Pribadi', start_time: '17:00', duration_min: 45 },
+  { title: 'Baca buku', label: 'Belajar', start_time: '20:00', duration_min: 30 }
+];
+type Draft = { title: string; label: string; date: string; start_time: string; duration_min: number; repeat_rule: Schedule['repeat_rule']; reminder_offset: string };
+const blankDraft = (date: string): Draft => ({ title: '', label: 'Pribadi', date, start_time: '09:00', duration_min: 30, repeat_rule: 'once', reminder_offset: '5' });
+function ProgressRing({ value, label, detail }: { value: number; label: string; detail: string }) {
+  const radius = 34, circumference = 2 * Math.PI * radius;
+  return <div className="ring-card"><div className="ring" style={{ background: `conic-gradient(#20211f ${Math.min(100,value)*3.6}deg, #e7e7e2 0deg)` }}><div className="ring-inner"><strong>{Math.round(value)}%</strong></div></div><div><span className="eyebrow">{label}</span><p className="ring-detail">{detail}</p></div></div>;
+}
+function App() {
+  const [token, setToken] = useState(getToken());
+  const [user, setUser] = useState<User | null>(null);
+  const [items, setItems] = useState<Schedule[]>([]);
+  const [view, setView] = useState<'day'|'week'|'month'>('day');
+  const [selected, setSelected] = useState(iso(today));
+  const [modal, setModal] = useState(false);
+  const [editing, setEditing] = useState<Schedule | null>(null);
+  const [draft, setDraft] = useState<Draft>(blankDraft(iso(today)));
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState(false);
+
+  const refresh = async (activeToken: string) => {
+    const [me, data] = await Promise.all([api.me(activeToken), api.list(activeToken)]);
+    setUser(me.user); setItems(data.schedules);
+  };
+  useEffect(() => { if (token) refresh(token).catch(e => { setError(e.message); clearToken(); setToken(null); }); }, []);
+  const dayItems = useMemo(() => items.filter(x => x.date === selected).sort((a,b)=>a.start_time.localeCompare(b.start_time)), [items,selected]);
+  const weekStart = useMemo(() => { const d=dateFromISO(selected); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d; },[selected]);
+  const weekDates = Array.from({length:7},(_,i)=>{const d=new Date(weekStart);d.setDate(d.getDate()+i);return iso(d);});
+  const visibleItems = view === 'day' ? dayItems : view === 'week' ? items.filter(x=>weekDates.includes(x.date)).sort((a,b)=>(a.date+a.start_time).localeCompare(b.date+b.start_time)) : items.filter(x=>x.date.slice(0,7)===selected.slice(0,7)).sort((a,b)=>(a.date+a.start_time).localeCompare(b.date+b.start_time));
+  const completed = dayItems.filter(x=>x.is_completed).length;
+  const totalMinutes = dayItems.reduce((n,x)=>n+x.duration_min,0);
+  const doneMinutes = dayItems.filter(x=>x.is_completed).reduce((n,x)=>n+x.duration_min,0);
+  const openEditor = (item?: Schedule) => { setEditing(item || null); setDraft(item ? {title:item.title,label:item.label,date:item.date,start_time:item.start_time,duration_min:item.duration_min,repeat_rule:item.repeat_rule,reminder_offset:item.reminder_offset} : blankDraft(selected)); setError(''); setModal(true); };
+  const moveDate = (delta: number) => { const d=dateFromISO(selected); if(view==='month') d.setMonth(d.getMonth()+delta); else d.setDate(d.getDate()+delta*(view==='week'?7:1)); setSelected(iso(d)); };
+  const submitLogin = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true);setError('');try{const result=await api.login(username,password);saveToken(result.token);setToken(result.token);setUser(result.user);const data=await api.list(result.token);setItems(data.schedules);}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
+  const saveSchedule = async (e: React.FormEvent) => { e.preventDefault(); if(!token)return;setBusy(true);setError('');try{if(editing) await api.update(token,editing.schedule_id,draft);else await api.create(token,draft);await refresh(token);setModal(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
+  const toggle = async (item: Schedule) => { if(!token)return; try{await api.complete(token,item.schedule_id,!item.is_completed);setItems(prev=>prev.map(x=>x.schedule_id===item.schedule_id?{...x,is_completed:!x.is_completed}:x));}catch(e){setError((e as Error).message);} };
+  const remove = async () => { if(!token||!editing)return; if(!confirm('Hapus jadwal ini?'))return;try{await api.remove(token,editing.schedule_id);setItems(prev=>prev.filter(x=>x.schedule_id!==editing.schedule_id));setModal(false);}catch(e){setError((e as Error).message);} };
+  const logout = async () => { if(token) await api.logout(token).catch(()=>{});clearToken();setToken(null);setUser(null);setItems([]);setMenu(false); };
+
+  if (!token || !user) return <main className="login-shell"><div className="login-mark">J<span>.</span></div><p className="eyebrow">RUANG UNTUK HARI-HARIMU</p><h1>Atur hari,<br/><em>lebih tenang.</em></h1><p className="muted login-copy">Masuk untuk melihat rencana, menjaga ritme, dan memberi ruang pada hal yang penting.</p><form className="login-form" onSubmit={submitLogin}><label>Username<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required /></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required /></label>{error&&<p className="error">{error}</p>}<button className="primary wide" disabled={busy}>{busy?'Memeriksa…':'Masuk ke Jadwal'} <ArrowRight size={17}/></button></form><p className="tiny-note">Akun dibuat dan dikelola oleh admin.</p></main>;
+
+  return <div className="app-shell">
+    <header className="topbar"><a className="brand" href="#"><span className="brand-mark">J.</span> jadwal</a><div className="top-actions"><span className="date-top">{weekday.format(today)}, {today.getDate()} {monthName.format(today).split(' ')[0]}</span><button className="avatar" onClick={()=>setMenu(!menu)} aria-label="Menu akun">{user.display_name.slice(0,1).toUpperCase()}</button>{menu&&<div className="account-menu"><strong>{user.display_name}</strong><span>{user.username}</span><button onClick={logout}><LogOut size={15}/> Keluar</button></div>}</div></header>
+    <main className="content">
+      <section className="welcome"><div><p className="eyebrow">RINGKASAN HARI INI</p><h1>Halo, {user.display_name.split(' ')[0]}<span className="period">.</span></h1><p className="muted">Satu langkah kecil tetap sebuah kemajuan.</p></div><div className="welcome-mark"><Sparkles size={24}/></div></section>
+      <section className="progress-panel"><div className="progress-heading"><div><span className="eyebrow">IRAMA HARI INI</span><h2>Pelan, tapi berjalan.</h2></div><span className="progress-date">{dateFromISO(iso(today)).getDate()} / {monthName.format(today)}</span></div><div className="rings"><ProgressRing value={dayItems.length?completed/dayItems.length*100:0} label="Agenda selesai" detail={`${completed} dari ${dayItems.length} agenda`}/><ProgressRing value={totalMinutes?doneMinutes/totalMinutes*100:0} label="Waktu terpakai" detail={`${doneMinutes} dari ${totalMinutes} menit`}/></div></section>
+      <section className="planner">
+        <div className="planner-head"><div><p className="eyebrow">RUANG RENCANA</p><h2>{view==='day'?'Agenda harian':view==='week'?'Agenda pekanan':'Agenda bulanan'}</h2></div><button className="primary add-button" onClick={()=>openEditor()}><Plus size={17}/> <span>Tambah jadwal</span></button></div>
+        <div className="view-row"><div className="tabs">{(['day','week','month'] as const).map(v=><button className={view===v?'active':''} onClick={()=>setView(v)} key={v}>{v==='day'?'Harian':v==='week'?'Pekan': 'Bulan'}</button>)}</div><div className="date-nav"><button onClick={()=>moveDate(-1)} aria-label="Sebelumnya"><ArrowLeft size={16}/></button><strong>{view==='day'?weekday.format(dateFromISO(selected)) + ', '+dateFromISO(selected).getDate()+' '+monthName.format(dateFromISO(selected)):monthName.format(dateFromISO(selected))}</strong><button onClick={()=>moveDate(1)} aria-label="Berikutnya"><ArrowRight size={16}/></button><button className="today-button" onClick={()=>setSelected(iso(today))}>Hari ini</button></div></div>
+        {view==='week'&&<div className="week-strip">{weekDates.map(d=><button key={d} className={d===selected?'chosen':''} onClick={()=>setSelected(d)}><span>{new Intl.DateTimeFormat('id-ID',{weekday:'short'}).format(dateFromISO(d))}</span><strong>{dateFromISO(d).getDate()}</strong><i>{items.some(x=>x.date===d)?'•':''}</i></button>)}</div>}
+        {view==='month'&&<div className="month-grid">{Array.from({length:new Date(dateFromISO(selected).getFullYear(),dateFromISO(selected).getMonth(),1).getDay()},(_,i)=><span key={'blank'+i}/>)}{Array.from({length:new Date(dateFromISO(selected).getFullYear(),dateFromISO(selected).getMonth()+1,0).getDate()},(_,i)=>{const d=new Date(dateFromISO(selected).getFullYear(),dateFromISO(selected).getMonth(),i+1);const key=iso(d);return <button key={key} className={key===selected?'chosen':''} onClick={()=>setSelected(key)}>{i+1}{items.some(x=>x.date===key)&&<i/>}</button>})}</div>}
+        <div className="agenda-list">{visibleItems.length===0?<div className="empty-state"><CalendarDays size={25}/><strong>Belum ada agenda.</strong><span>Hari yang lapang juga punya arti. Tambahkan rencana saat kamu siap.</span><button className="text-button" onClick={()=>openEditor()}>Buat jadwal pertama <ArrowRight size={15}/></button></div>:visibleItems.map(item=><article className={`agenda-item ${item.is_completed?'is-done':''}`} key={item.schedule_id}><button className="check-button" onClick={()=>toggle(item)} aria-label="Tandai selesai">{item.is_completed&&<Check size={15}/>}</button><div className="agenda-time">{item.start_time}<span>{item.duration_min} mnt</span></div><button className="agenda-main" onClick={()=>openEditor(item)}><strong>{item.title}</strong><span>{item.label||'Tanpa kategori'} · {item.repeat_rule==='once'?'Satu kali':item.repeat_rule==='daily'?'Setiap hari':item.repeat_rule==='weekly'?'Setiap pekan':'Setiap bulan'}</span></button><button className="more-button" onClick={()=>openEditor(item)}><ChevronDown size={17}/></button></article>)}</div>
+        {error&&<p className="error inline-error">{error}</p>}
+      </section>
+      <footer className="footer"><span>JADWAL / RUANG UNTUK YANG PENTING</span><button onClick={()=>setError('Untuk bantuan akun, hubungi admin aplikasi.')}><CircleHelp size={14}/> Bantuan</button></footer>
+    </main>
+    {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false);}}><form className="editor" onSubmit={saveSchedule}><div className="editor-head"><div><p className="eyebrow">{editing?'UBAH RENCANA':'RENCANA BARU'}</p><h2>{editing?'Edit jadwal':'Apa rencanamu?'}</h2></div><button type="button" className="icon-button" onClick={()=>setModal(false)}><X size={19}/></button></div><label>Nama kegiatan<input autoFocus value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} placeholder="Contoh: Belajar bahasa" maxLength={160} required/></label><label>Kategori<input value={draft.label} onChange={e=>setDraft({...draft,label:e.target.value})} placeholder="Pribadi, kerja, belajar…"/></label><div className="template-row"><span className="field-hint">ISI CEPAT</span>{templates.map(t=><button type="button" key={t.title} onClick={()=>setDraft({...draft,...t})}>{t.title}</button>)}</div><div className="form-grid"><label>Tanggal<input type="date" value={draft.date} onChange={e=>setDraft({...draft,date:e.target.value})} required/></label><label>Mulai<input type="time" value={draft.start_time} onChange={e=>setDraft({...draft,start_time:e.target.value})} required/></label><label>Durasi (menit)<input type="number" min="1" max="1440" value={draft.duration_min} onChange={e=>setDraft({...draft,duration_min:Number(e.target.value)})} required/></label><label>Pengulangan<select value={draft.repeat_rule} onChange={e=>setDraft({...draft,repeat_rule:e.target.value as Draft['repeat_rule']})}><option value="once">Tidak berulang</option><option value="daily">Setiap hari</option><option value="weekly">Setiap pekan</option><option value="monthly">Setiap bulan</option></select></label></div><label>Pengingat<select value={draft.reminder_offset} onChange={e=>setDraft({...draft,reminder_offset:e.target.value})}><option value="none">Tidak ada</option><option value="0">Tepat waktu</option><option value="5">5 menit sebelumnya</option><option value="15">15 menit sebelumnya</option></select></label>{error&&<p className="error">{error}</p>}<div className="editor-actions">{editing&&<button type="button" className="delete-button" onClick={remove}><Trash2 size={16}/> Hapus</button>}<button type="button" className="secondary" onClick={()=>setModal(false)}>Batal</button><button className="primary" disabled={busy}>{busy?'Menyimpan…':'Simpan jadwal'}</button></div></form></div>}
+  </div>;
+}
+export default App;
