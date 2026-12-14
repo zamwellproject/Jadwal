@@ -3,9 +3,10 @@
  *
  * Spreadsheet is configured directly below in CONFIG.SPREADSHEET_ID.
  *
- * Run setupDatabase() once, then provision accounts with adminCreateUser().
- * Deploy as a Web App (execute as deployment owner). All user-data operations
- * require a signed session token; there is intentionally no public sign-up.
+ * Run setupDatabase() once. Bootstrap the single primary admin with a dedicated
+ * Users row (role=admin, status=pending_setup) and one-time Script Property.
+ * Ordinary users are created only through the authenticated admin panel.
+ * Deploy as a Web App (execute as deployment owner).
  */
 
 const CONFIG = Object.freeze({
