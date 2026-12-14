@@ -84,13 +84,13 @@ Schedule fields:
 
 ## Phase plan
 
-### Phase 1 — foundation (current)
+### Phase 1 — foundation (implemented; deployment verification pending)
 - Repository structure and architecture notes
 - Apps Script Sheets setup
 - Primary-admin-only account provisioning/reset via private Users sheet\n- Authenticated self-service password change
 - Signed session login and ownership-scoped schedule CRUD
 
-### Phase 2 — application UI
+### Phase 2 — application UI (initial implementation committed; build and API verification pending)
 - Vite + React + TypeScript
 - Mobile-first 360–430px layout; tablet and desktop breakpoints
 - Warm paper/charcoal monochrome visual system, 1px dividers, restrained radii
