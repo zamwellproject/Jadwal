@@ -102,22 +102,23 @@ function setupDatabase() {
 }
 
 /**
- * Admin-only account provisioning. Run manually in Apps Script editor.
- * Example: adminCreateUser('azzam', 'a-long-unique-password', 'Azzam')
- * This function is not exposed through doPost.
+ * One-time admin bootstrap and authenticated admin account management.
  */
 function bootstrapAdmin_(body) {
   const props=PropertiesService.getScriptProperties(), code=String(body.activation_code||'');
   const expected=props.getProperty('ADMIN_BOOTSTRAP_CODE');
-  if(!expected || !constantTimeEqual_(code,expected)) throw apiError_('INVALID_ACTIVATION','Kode aktivasi tidak valid.');
+  if(!expected || expected.length<24 || !constantTimeEqual_(code,expected)) throw apiError_('INVALID_ACTIVATION','Kode aktivasi tidak valid.');
   const password=String(body.password||''); validatePassword_(password);
   const lock=LockService.getScriptLock(); lock.waitLock(10000);
   try {
     const sh=sheet_(CONFIG.USERS_SHEET), rows=readRows_(sh);
-    if(rows.some(r=>String(r.role)==='admin' && String(r.status)==='active')) throw apiError_('BOOTSTRAP_CLOSED','Admin utama sudah aktif.');
-    const pending=rows.filter(r=>String(r.role)==='admin' && String(r.status)==='pending_setup');
-    if(pending.length!==1) throw apiError_('BOOTSTRAP_NOT_READY','Harus ada tepat satu baris admin berstatus pending_setup.');
-    const row=pending[0], rowNum=rows.indexOf(row)+2, h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    const admins=rows.filter(r=>String(r.role)==='admin');
+    if(admins.some(r=>String(r.status)==='active')) throw apiError_('BOOTSTRAP_CLOSED','Admin utama sudah aktif.');
+    if(admins.length!==1 || String(admins[0].status)!=='pending_setup') throw apiError_('BOOTSTRAP_NOT_READY','Harus ada tepat satu baris admin berstatus pending_setup dan tidak ada baris admin lain.');
+    const row=admins[0];
+    if(!normalizeUsername_(row.username) || !String(row.display_name||'').trim()) throw apiError_('BOOTSTRAP_NOT_READY','Username dan display_name pada baris admin wajib diisi.');
+    if(rows.some(r=>r!==row && normalizeUsername_(r.username)===normalizeUsername_(row.username))) throw apiError_('USERNAME_TAKEN','Username admin sudah digunakan baris lain.');
+    const rowNum=rows.indexOf(row)+2, h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
     const put=(k,v)=>sh.getRange(rowNum,h.indexOf(k)+1).setValue(v);
     put('user_id',row.user_id||Utilities.getUuid()); put('password_hash',passwordHash_(password));
     put('status','active'); put('created_at',row.created_at||new Date()); put('updated_at',new Date()); put('session_version',0);
@@ -510,7 +511,7 @@ function normalizeUsername_(value) {
 }
 function validatePassword_(password) {
   if (typeof password !== 'string' || password.length < 12) {
-    throw new Error('Password minimal 12 karakter.');
+    throw apiError_('VALIDATION_ERROR','Password minimal 12 karakter.');
   }
 }
 function apiError_(code, message) {
