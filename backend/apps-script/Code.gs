@@ -136,7 +136,7 @@ function adminCreateUser_(username,password,displayName) {
     const sh=sheet_(CONFIG.USERS_SHEET), rows=readRows_(sh);
     if(rows.some(r=>normalizeUsername_(r.username)===clean)) throw apiError_('USERNAME_TAKEN','Username sudah digunakan.');
     const h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
-    const obj={user_id:Utilities.getUuid(),username:clean,password_hash:passwordHash_(String(password)),display_name:String(displayName).trim(),status:'active',password_temp:'',role:'user',created_at:new Date(),updated_at:new Date(),must_change_password:false,session_version:0};
+    const obj={user_id:Utilities.getUuid(),username:clean,password_hash:passwordHash_(String(password)),display_name:String(displayName).trim(),status:'active',password_temp:'',role:'user',created_at:new Date(),updated_at:new Date(),must_change_password:true,session_version:0};
     sh.appendRow(h.map(k=>Object.prototype.hasOwnProperty.call(obj,k)?obj[k]:''));
     return {user_id:obj.user_id,username:clean,display_name:obj.display_name,status:obj.status,role:obj.role};
   } finally {lock.releaseLock();}
