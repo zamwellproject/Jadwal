@@ -25,5 +25,6 @@ export const api = {
   update: (token: string, schedule_id: string, schedule: Partial<Schedule>) => request<{ schedule: Schedule }>({ action: 'schedules.update', token, schedule_id, schedule }),
   complete: (token: string, schedule_id: string, is_completed: boolean) => request<{ schedule: Schedule }>({ action: 'schedules.complete', token, schedule_id, is_completed }),
   remove: (token: string, schedule_id: string) => request<{ deleted: boolean }>({ action: 'schedules.delete', token, schedule_id }),
+  changePassword: (token: string, current_password: string, new_password: string) => request<{ password_changed: boolean }>({ action: 'auth.changePassword', token, current_password, new_password }),
   logout: (token: string) => request<{ logged_out: boolean }>({ action: 'auth.logout', token })
 };
