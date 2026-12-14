@@ -5,7 +5,8 @@ A mobile-first schedule planner designed for the web (PWA) and native Android/iO
 ## Project status
 
 - [x] Phase 1 foundation: architecture, Google Apps Script API, closed authentication, and Sheets schema.
-- [x] Phase 2 foundation: responsive React UI, progress rings, schedule editor, and recurrence UX.\n- [ ] Phase 2 verification: install dependencies, build, and connect a deployed Apps Script URL.
+- [x] Phase 2 foundation: responsive React UI, progress rings, schedule editor, and recurrence UX.
+- [ ] Phase 2 verification: install dependencies, build, and connect a deployed Apps Script URL.
 - [ ] Phase 3: PWA, Capacitor, local/push notifications, and native home-screen widgets.
 
 ## Architecture
