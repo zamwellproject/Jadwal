@@ -45,6 +45,7 @@ function doPost(e) {
       result = { logged_out: true };
     } else {
       const user = requireSession_(body.token);
+      if (user.must_change_password && action !== 'auth.changePassword') throw apiError_('PASSWORD_CHANGE_REQUIRED','Ganti password sementara sebelum menggunakan aplikasi.');
       switch (action) {
         case 'auth.changePassword':
           result = changePassword_(user.user_id, body.current_password, body.new_password);
