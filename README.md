@@ -7,13 +7,13 @@ A mobile-first schedule planner for web, installable PWA, and later native Andro
 - [x] Google Apps Script API foundation and Google Sheets schema.
 - [x] React + TypeScript interface with daily, weekly, and monthly navigation.
 - [x] Schedule CRUD, completion, and account login.
-- [x] Primary-admin bootstrap and admin-managed user accounts (in review branch).
+- [x] Primary-admin bootstrap and admin-managed user accounts (merged into `main`).
 - [ ] End-to-end verification against the deployed Apps Script API.
 - [ ] Recurrence occurrence expansion and per-occurrence completion.
 - [ ] PWA manifest/service worker.
 - [ ] Capacitor packaging, native notifications, and home-screen widgets.
 
-The account-security changes are being reviewed in branch `fix/account-security-phase1` and PR #1. They are not live until merged and the Apps Script Web App is updated to the reviewed source.
+The account-security changes are merged into `main`. The Apps Script source has been updated and `setupDatabase()` has been run; the Web App deployment still needs to be updated and end-to-end tested.
 
 ## Architecture
 
