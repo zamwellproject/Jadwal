@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, LogOut, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { api, clearToken, getToken, saveToken, type Schedule, type User } from './api';
 
@@ -15,7 +15,6 @@ const templates = [
 type Draft = { title: string; label: string; date: string; start_time: string; duration_min: number; repeat_rule: Schedule['repeat_rule']; reminder_offset: string };
 const blankDraft = (date: string): Draft => ({ title: '', label: 'Pribadi', date, start_time: '09:00', duration_min: 30, repeat_rule: 'once', reminder_offset: '5' });
 function ProgressRing({ value, label, detail }: { value: number; label: string; detail: string }) {
-  const radius = 34;
   return <div className="ring-card"><div className="ring" style={{ background: `conic-gradient(#20211f ${Math.min(100,value)*3.6}deg, #e7e7e2 0deg)` }}><div className="ring-inner"><strong>{Math.round(value)}%</strong></div></div><div><span className="eyebrow">{label}</span><p className="ring-detail">{detail}</p></div></div>;
 }
 function App() {
@@ -47,7 +46,7 @@ function App() {
   const doneMinutes = dayItems.filter(x=>x.is_completed).reduce((n,x)=>n+x.duration_min,0);
   const openEditor = (item?: Schedule) => { setEditing(item || null); setDraft(item ? {title:item.title,label:item.label,date:item.date,start_time:item.start_time,duration_min:item.duration_min,repeat_rule:item.repeat_rule,reminder_offset:item.reminder_offset} : blankDraft(selected)); setError(''); setModal(true); };
   const moveDate = (delta: number) => { const d=dateFromISO(selected); if(view==='month') d.setMonth(d.getMonth()+delta); else d.setDate(d.getDate()+delta*(view==='week'?7:1)); setSelected(iso(d)); };
-  const submitLogin = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true);setError('');try{const result=await api.login(username,password);saveToken(result.token);setToken(result.token);setUser(result.user);const data=await api.list(result.token);setItems(data.schedules);}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
+  const submitLogin = async (e: FormEvent) => { e.preventDefault(); setBusy(true);setError('');try{const result=await api.login(username,password);saveToken(result.token);setToken(result.token);setUser(result.user);const data=await api.list(result.token);setItems(data.schedules);}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
   const saveSchedule = async (e: React.FormEvent) => { e.preventDefault(); if(!token)return;setBusy(true);setError('');try{if(editing) await api.update(token,editing.schedule_id,draft);else await api.create(token,draft);await refresh(token);setModal(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
   const toggle = async (item: Schedule) => { if(!token)return; try{await api.complete(token,item.schedule_id,!item.is_completed);setItems(prev=>prev.map(x=>x.schedule_id===item.schedule_id?{...x,is_completed:!x.is_completed}:x));}catch(e){setError((e as Error).message);} };
   const remove = async () => { if(!token||!editing)return; if(!confirm('Hapus jadwal ini?'))return;try{await api.remove(token,editing.schedule_id);setItems(prev=>prev.filter(x=>x.schedule_id!==editing.schedule_id));setModal(false);}catch(e){setError((e as Error).message);} };
