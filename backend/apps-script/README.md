@@ -6,11 +6,7 @@ Create a spreadsheet and copy its ID from the URL:
 
 `https://docs.google.com/spreadsheets/d/SPREADSHEET_ID/edit`
 
-In Apps Script → **Project Settings** → **Script Properties**, add:
-
-| Property | Value |
-|---|---|
-| `SPREADSHEET_ID` | Spreadsheet ID |
+The spreadsheet ID is already set in `CONFIG.SPREADSHEET_ID` near the top of `Code.gs`. No `SPREADSHEET_ID` Script Property is required. Keep this source file private because it contains the spreadsheet identifier. The session signing secret is generated automatically in Script Properties when `setupDatabase()` runs.
 
 Paste `Code.gs` into the Apps Script project. Run `setupDatabase()` once and grant spreadsheet access.
 
