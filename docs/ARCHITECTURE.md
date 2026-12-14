@@ -28,7 +28,7 @@ The client never receives spreadsheet credentials and never calls the Sheets API
 
 ## Authentication model
 
-1. Admin provisions an account from the Apps Script editor. No signup route exists.
+1. The primary admin provisions/resets accounts in the private Users sheet using `password_temp`; an edit trigger hashes and clears it. No public signup or recovery route exists.
 2. Password is stored as a per-user random salt and SHA-256 digest in `Users.password_hash`.
 3. Login returns a signed HMAC-SHA256 token with a 14-day expiry.
 4. Each protected request validates signature, expiry, account status, and current account existence.
@@ -40,7 +40,7 @@ The HMAC signing key is generated once and kept in Apps Script Script Properties
 
 ### Users
 
-`user_id, username, password_hash, display_name, status`
+`user_id, username, password_hash, display_name, status, password_temp`
 
 ### Schedules
 
@@ -62,7 +62,7 @@ All requests are POST JSON to Apps Script `/exec`; all responses follow:
 ```
 
 Public:
-- `auth.login`
+- `auth.login`\n- `auth.changePassword` (protected; requires current and new password)
 
 Protected (include `token`):
 - `auth.me`
@@ -87,7 +87,7 @@ Schedule fields:
 ### Phase 1 — foundation (current)
 - Repository structure and architecture notes
 - Apps Script Sheets setup
-- Admin-provisioned account creation
+- Primary-admin-only account provisioning/reset via private Users sheet\n- Authenticated self-service password change
 - Signed session login and ownership-scoped schedule CRUD
 
 ### Phase 2 — application UI
