@@ -31,9 +31,9 @@ The browser/mobile client talks only to the Apps Script API. It never reads or w
 1. Create a Google Spreadsheet for this application.
 2. Open **Extensions → Apps Script** and paste `backend/apps-script/Code.gs` into the project.
 3. The spreadsheet ID is configured in `CONFIG.SPREADSHEET_ID` in `Code.gs`; no `SPREADSHEET_ID` Script Property is needed. Run `setupDatabase()` once and authorize spreadsheet access.
-5. Add each account in `Users`: fill `username`, `display_name`, `status` (`active`), and `password_temp` (minimum 12 characters). The edit trigger hashes the temporary password and clears that cell. Restrict spreadsheet editor access to the primary admin. There is no public registration or forgot-password endpoint.
-6. Deploy as a **Web app**, executing as the deployment owner. Restrict access according to your deployment policy; the API itself still requires application login for all user data.
-7. Copy the deployment URL into the future frontend environment as `VITE_API_URL`.
+4. Add each account in `Users`: fill `username`, `display_name`, `status` (`active`), and `password_temp` (minimum 12 characters). The edit trigger hashes the temporary password and clears that cell. Restrict spreadsheet editor access to the primary admin. There is no public registration or forgot-password endpoint.
+5. Deploy as a **Web app**, executing as the deployment owner. Restrict access according to your deployment policy; the API itself still requires application login for all user data.
+6. Copy the deployment URL into the future frontend environment as `VITE_API_URL`.
 
 See [backend deployment instructions](backend/apps-script/README.md) and [architecture/API contract](docs/ARCHITECTURE.md).
 
