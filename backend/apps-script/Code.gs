@@ -14,7 +14,7 @@ const CONFIG = Object.freeze({
   SCHEDULES_SHEET: 'Schedules',
   SESSION_TTL_SECONDS: 60 * 60 * 24 * 14,
   TOKEN_ISSUER: 'jadwal-api',
-  USERS_HEADERS: ['user_id', 'username', 'password_hash', 'display_name', 'status'],
+  USERS_HEADERS: ['user_id', 'username', 'password_hash', 'display_name', 'status', 'password_temp'],
   SCHEDULES_HEADERS: [
     'schedule_id', 'user_id', 'title', 'label', 'date', 'start_time',
     'duration_min', 'is_completed', 'repeat_rule', 'reminder_offset'
@@ -44,6 +44,9 @@ function doPost(e) {
     } else {
       const user = requireSession_(body.token);
       switch (action) {
+        case 'auth.changePassword':
+          result = changePassword_(user.user_id, body.current_password, body.new_password);
+          break;
         case 'schedules.list':
           result = { schedules: listSchedules_(user.user_id, body) };
           break;
@@ -113,7 +116,8 @@ function adminCreateUser(username, password, displayName) {
       cleanUsername,
       passwordHash_(password),
       String(displayName).trim(),
-      'active'
+      'active',
+      ''
     ]);
     return { user_id: userId, username: cleanUsername };
   } finally {
@@ -137,6 +141,55 @@ function adminSetUserStatus(username, status) {
     }
   }
   throw new Error('Pengguna tidak ditemukan.');
+}
+
+function onEdit(e) {
+  if (!e || !e.range) return;
+  const sheet = e.range.getSheet();
+  if (sheet.getName() !== CONFIG.USERS_SHEET || e.range.getRow() < 2) return;
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const tempIdx = headers.indexOf('password_temp');
+  if (tempIdx < 0 || e.range.getColumn() !== tempIdx + 1) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    const rowNum = e.range.getRow();
+    const tempCell = sheet.getRange(rowNum, tempIdx + 1);
+    const temporaryPassword = String(tempCell.getValue() || '');
+    if (!temporaryPassword) return;
+    try {
+      validatePassword_(temporaryPassword);
+      const row = rowToObject_(headers, sheet.getRange(rowNum, 1, 1, headers.length).getValues()[0]);
+      const username = normalizeUsername_(row.username);
+      if (!username || !String(row.display_name || '').trim()) throw new Error('Isi username dan display_name terlebih dahulu.');
+      const rows = readRows_(sheet);
+      if (rows.some((item, i) => i !== rowNum - 2 && normalizeUsername_(item.username) === username)) throw new Error('Username sudah digunakan.');
+      if (!row.user_id) sheet.getRange(rowNum, headers.indexOf('user_id') + 1).setValue(Utilities.getUuid());
+      sheet.getRange(rowNum, headers.indexOf('username') + 1).setValue(username);
+      const statusIdx = headers.indexOf('status');
+      if (statusIdx >= 0 && !row.status) sheet.getRange(rowNum, statusIdx + 1).setValue('active');
+      sheet.getRange(rowNum, headers.indexOf('password_hash') + 1).setValue(passwordHash_(temporaryPassword));
+      tempCell.clearContent();
+      sheet.getParent().toast('Password diproses; password_temp dikosongkan.', 'Jadwal', 5);
+    } catch (err) {
+      tempCell.clearContent();
+      sheet.getParent().toast('Gagal memproses akun: ' + err.message, 'Jadwal', 8);
+      console.error(err);
+    }
+  } finally { lock.releaseLock(); }
+}
+
+function changePassword_(userId, currentPassword, newPassword) {
+  validatePassword_(String(newPassword || ''));
+  const sheet = sheet_(CONFIG.USERS_SHEET);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idIdx = headers.indexOf('user_id');
+  const hashIdx = headers.indexOf('password_hash');
+  const rowIndex = data.findIndex((row, i) => i > 0 && String(row[idIdx]) === userId);
+  if (rowIndex < 1 || !verifyPassword_(String(currentPassword || ''), data[rowIndex][hashIdx])) throw apiError_('INVALID_CREDENTIALS', 'Password saat ini salah.');
+  sheet.getRange(rowIndex + 1, hashIdx + 1).setValue(passwordHash_(String(newPassword)));
+  return { password_changed: true };
 }
 
 function login_(body) {
@@ -431,10 +484,10 @@ function ensureSheet_(ss, name, headers) {
   if (!sheet) sheet = ss.insertSheet(name);
   if (sheet.getLastRow() === 0) sheet.appendRow(headers);
   else {
-    const current = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
-    if (headers.some((header, i) => current[i] !== header)) {
-      throw new Error('Header tab ' + name + ' tidak sesuai. Expected: ' + headers.join(', '));
-    }
+    const existing = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const compatible = existing.length <= headers.length && existing.every((header, i) => headers[i] === header);
+    if (!compatible) throw new Error('Header tab ' + name + ' tidak sesuai. Expected prefix: ' + headers.join(', '));
+    if (existing.length < headers.length) sheet.getRange(1, existing.length + 1, 1, headers.length - existing.length).setValues([headers.slice(existing.length)]);
   }
   sheet.setFrozenRows(1);
 }
