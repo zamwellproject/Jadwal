@@ -33,6 +33,9 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
+  const [bootstrapOpen, setBootstrapOpen] = useState(false);
+  const [activationCode, setActivationCode] = useState('');
+  const [bootstrapPassword, setBootstrapPassword] = useState('');
   const [passwordModal, setPasswordModal] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -52,6 +55,12 @@ function App() {
   const doneMinutes = dayItems.filter(x=>x.is_completed).reduce((n,x)=>n+x.duration_min,0);
   const openEditor = (item?: Schedule) => { setEditing(item || null); setDraft(item ? {title:item.title,label:item.label,date:item.date,start_time:item.start_time,duration_min:item.duration_min,repeat_rule:item.repeat_rule,reminder_offset:item.reminder_offset} : blankDraft(selected)); setError(''); setModal(true); };
   const moveDate = (delta: number) => { const d=dateFromISO(selected); if(view==='month') d.setMonth(d.getMonth()+delta); else d.setDate(d.getDate()+delta*(view==='week'?7:1)); setSelected(iso(d)); };
+  const submitBootstrap = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setError('');
+    try { await api.bootstrapAdmin(activationCode,bootstrapPassword); setBootstrapOpen(false); setActivationCode(''); setBootstrapPassword(''); setError('Admin utama berhasil diaktifkan. Silakan masuk dengan username pada baris admin.'); }
+    catch(e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
   const submitLogin = async (e: FormEvent) => { e.preventDefault(); setBusy(true);setError('');try{const result=await api.login(username,password);saveToken(result.token);setToken(result.token);setUser(result.user);const data=await api.list(result.token);setItems(data.schedules);}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
   const saveSchedule = async (e: FormEvent) => { e.preventDefault(); if(!token)return;setBusy(true);setError('');try{if(editing) await api.update(token,editing.schedule_id,draft);else await api.create(token,draft);await refresh(token);setModal(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
   const toggle = async (item: Schedule) => { if(!token)return; try{await api.complete(token,item.schedule_id,!item.is_completed);setItems(prev=>prev.map(x=>x.schedule_id===item.schedule_id?{...x,is_completed:!x.is_completed}:x));}catch(e){setError((e as Error).message);} };
@@ -70,7 +79,7 @@ function App() {
   };
   const logout = async () => { if(token) await api.logout(token).catch(()=>{});clearToken();setToken(null);setUser(null);setItems([]);setMenu(false); };
 
-  if (!token || !user) return <main className="login-shell"><div className="login-mark">J<span>.</span></div><p className="eyebrow">RUANG UNTUK HARI-HARIMU</p><h1>Atur hari,<br/><em>lebih tenang.</em></h1><p className="muted login-copy">Masuk untuk melihat rencana, menjaga ritme, dan memberi ruang pada hal yang penting.</p><form className="login-form" onSubmit={submitLogin}><label>Username<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required /></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required /></label>{error&&<p className="error">{error}</p>}<button className="primary wide" disabled={busy}>{busy?'Memeriksa…':'Masuk ke Jadwal'} <ArrowRight size={17}/></button></form><p className="tiny-note">Akun dibuat dan dikelola oleh admin.</p></main>;
+  if (!token || !user) return <main className="login-shell"><div className="login-mark">J<span>.</span></div><p className="eyebrow">RUANG UNTUK HARI-HARIMU</p><h1>Atur hari,<br/><em>lebih tenang.</em></h1><p className="muted login-copy">Masuk untuk melihat rencana, menjaga ritme, dan memberi ruang pada hal yang penting.</p><form className="login-form" onSubmit={submitLogin}><label>Username<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required /></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required /></label>{error&&<p className="error">{error}</p>}<button className="primary wide" disabled={busy}>{busy?'Memeriksa…':'Masuk ke Jadwal'} <ArrowRight size={17}/></button></form>{bootstrapOpen&&<form className="login-form bootstrap-form" onSubmit={submitBootstrap}><p className="eyebrow">AKTIVASI PERTAMA</p><label>Kode aktivasi<input value={activationCode} onChange={e=>setActivationCode(e.target.value)} autoComplete="off" required/></label><label>Buat password admin<input type="password" minLength={12} value={bootstrapPassword} onChange={e=>setBootstrapPassword(e.target.value)} autoComplete="new-password" required/></label><button className="primary wide" disabled={busy}>{busy?'Mengaktifkan…':'Aktifkan admin utama'}</button></form>}<button className="text-button bootstrap-toggle" type="button" onClick={()=>{setBootstrapOpen(!bootstrapOpen);setError('');}}>{bootstrapOpen?'Tutup aktivasi':'Aktivasi admin utama pertama kali'}</button><p className="tiny-note">Akun pengguna dibuat dan dikelola oleh admin.</p></main>;
 
   return <div className="app-shell">
     <header className="topbar"><a className="brand" href="#"><span className="brand-mark">J.</span> jadwal</a><div className="top-actions"><span className="date-top">{weekday.format(today)}, {today.getDate()} {monthName.format(today).split(' ')[0]}</span><button className="avatar" onClick={()=>setMenu(!menu)} aria-label="Menu akun">{user.display_name.slice(0,1).toUpperCase()}</button>{menu&&<div className="account-menu"><strong>{user.display_name}</strong><span>{user.username}</span>{user.role==='admin'&&<button onClick={()=>{setShowAdmin(true);setMenu(false);setError('');}}>Manajemen pengguna</button>}<button onClick={()=>{setPasswordModal(true);setMenu(false);setError('');}}>Ganti password</button><button onClick={logout}><LogOut size={15}/> Keluar</button></div>}</div></header>
