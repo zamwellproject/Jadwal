@@ -24,7 +24,7 @@ export default function AdminPanel({ token, onBack }: { token: string; onBack: (
       <form className="editor admin-create-form" onSubmit={create}>
         <label>Nama tampilan<input value={displayName} onChange={e=>setDisplayName(e.target.value)} required maxLength={80}/></label>
         <label>Username<input value={username} onChange={e=>setUsername(e.target.value)} required minLength={3} maxLength={40} pattern="[A-Za-z0-9._-]+"/></label>
-        <label>Password sementara<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={12} autoComplete="new-password"/><span className="field-hint">Minimal 12 karakter. Pengguna dapat menggantinya setelah login.</span></label>
+        <label>Password sementara<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={12} autoComplete="new-password"/><span className="field-hint">Minimal 12 karakter. Pengguna wajib menggantinya saat login pertama.</span></label>
         <button className="primary" disabled={busy}><UserPlus size={15}/> Buat akun pengguna</button>
       </form>
       {notice&&<p className="success-note">{notice}</p>}{error&&<p className="error">{error}</p>}
