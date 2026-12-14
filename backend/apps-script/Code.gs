@@ -1,8 +1,7 @@
 /**
  * Jadwal API — Google Apps Script Web App
  *
- * Required Script Property:
- *   SPREADSHEET_ID = ID of the Google Spreadsheet used by this deployment
+ * Spreadsheet is configured directly below in CONFIG.SPREADSHEET_ID.
  *
  * Run setupDatabase() once, then provision accounts with adminCreateUser().
  * Deploy as a Web App (execute as deployment owner). All user-data operations
@@ -10,6 +9,7 @@
  */
 
 const CONFIG = Object.freeze({
+  SPREADSHEET_ID: '119k30T3wnKelcEi5jH4wyvxdVT0EZIBIMc0hfBYHhxk',
   USERS_SHEET: 'Users',
   SCHEDULES_SHEET: 'Schedules',
   SESSION_TTL_SECONDS: 60 * 60 * 24 * 14,
@@ -470,9 +470,8 @@ function parseBody_(e) {
 }
 
 function spreadsheet_() {
-  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-  if (!id) throw new Error('Script Property SPREADSHEET_ID belum diatur.');
-  return SpreadsheetApp.openById(id);
+  if (!CONFIG.SPREADSHEET_ID) throw new Error('CONFIG.SPREADSHEET_ID belum diatur di Code.gs.');
+  return SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
 }
 function sheet_(name) {
   const sheet = spreadsheet_().getSheetByName(name);
