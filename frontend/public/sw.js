@@ -9,20 +9,28 @@ self.addEventListener('activate', event => {
   })());
 });
 
-self.addEventListener('push', event => {
-  let data = {};
-  try { data = event.data ? event.data.json() : {}; }
-  catch (_) { data = { body: event.data ? event.data.text() : 'Ada pengingat untukmu.' }; }
-  const title = data.title || 'Pengingat Jadwal';
-  const options = {
-    body: data.body || 'Ada agenda yang perlu kamu perhatikan.',
-    icon: data.icon || undefined,
-    badge: data.badge || undefined,
+// Firebase Cloud Messaging background handler.
+importScripts(
+  'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js',
+  'https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging-compat.js'
+);
+firebase.initializeApp({
+  apiKey: "AIzaSyBmcwkUOX35GiRDkqY7JnaRUUVcZFL09hs",
+  authDomain: "jadwal-zamwell.firebaseapp.com",
+  projectId: "jadwal-zamwell",
+  storageBucket: "jadwal-zamwell.firebasestorage.app",
+  messagingSenderId: "512417670804",
+  appId: "1:512417670804:web:aefbba2c2e92dd58c4f681"
+});
+const messaging = firebase.messaging();
+messaging.onBackgroundMessage(payload => {
+  const notification = payload.notification || {};
+  const data = payload.data || {};
+  self.registration.showNotification(notification.title || data.title || 'Pengingat Jadwal', {
+    body: notification.body || data.body || 'Ada agenda yang perlu kamu perhatikan.',
     tag: data.tag || 'jadwal-reminder',
-    data: { url: data.url || '/Jadwal/' },
-    renotify: false
-  };
-  event.waitUntil(self.registration.showNotification(title, options));
+    data: { url: data.url || '/Jadwal/' }
+  });
 });
 
 self.addEventListener('notificationclick', event => {
