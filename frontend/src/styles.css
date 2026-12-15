@@ -788,3 +788,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(prefers-reduced-motion:reduce){
   .bottom-nav,.bottom-nav.is-suspended{transition:none!important}
 }
+
+
+/* Drag-and-drop targets shared by day, week and month agenda views */
+.day-drop-strip{margin:0 0 14px}
+.drag-handle{display:grid;place-items:center;flex:0 0 34px;border:0;border-radius:9px;background:transparent;color:var(--muted);touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab}
+.drag-handle:active{background:var(--surface-soft);cursor:grabbing}
+.agenda-item.is-dragging{opacity:.42;transform:scale(.985);box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.agenda-item.is-moving{opacity:.7}
+.agenda-day-group.drop-target{transition:background-color .16s ease,outline-color .16s ease}
+.week-strip button.drop-target,.month-grid button.drop-target{outline:2px solid var(--ink);outline-offset:2px}
+@media(max-width:640px){
+  .day-drop-strip{margin-top:-2px;overflow-x:auto;overscroll-behavior-x:contain}
+  .day-drop-strip button{min-width:48px}
+  .agenda-item .drag-handle{flex-basis:30px;min-width:30px}
+}
+@media(prefers-reduced-motion:reduce){
+  .agenda-item.is-dragging,.agenda-day-group.drop-target{transition:none!important}
+}
