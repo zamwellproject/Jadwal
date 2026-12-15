@@ -89,7 +89,10 @@ function App() {
     if (permission === 'granted') {
       localStorage.setItem('jadwal.notifications', 'enabled');
       setNotificationsEnabled(true);
-      setNotificationMessage('Notifikasi jadwal aktif di perangkat ini.');
+      setNotificationMessage('Izin berhasil. Notifikasi uji dikirim ke perangkat ini.');
+      new Notification('Notifikasi Jadwal aktif', {
+        body: 'Tes berhasil. Pengingat jadwal akan muncul saat waktunya tiba.'
+      });
     } else {
       localStorage.setItem('jadwal.notifications', 'disabled');
       setNotificationsEnabled(false);
@@ -107,7 +110,7 @@ function App() {
         const reminderAt = new Date(start.getTime() - Number(item.reminder_offset || 0) * 60000);
         const elapsed = now.getTime() - reminderAt.getTime();
         const key = 'jadwal.reminded.' + item.schedule_id + '.' + item.date + '.' + item.start_time;
-        if (elapsed >= 0 && elapsed <= 90000 && !localStorage.getItem(key)) {
+        if (elapsed >= 0 && elapsed <= 5 * 60 * 1000 && !localStorage.getItem(key)) {
           new Notification('Pengingat jadwal', {
             body: item.title + ' · ' + item.start_time + (item.label ? ' · ' + item.label : ''),
             tag: key
