@@ -770,3 +770,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(prefers-reduced-motion:reduce){
   .primary,.secondary,.today-button,.tabs button,.bottom-nav button,.icon-button,.check-button,.more-button,.date-nav button,.week-strip button,.month-grid button,.stat-card,.stats-panel,.ring-card,.habit-card,.focus-launch-card,.calendar-focus,.detail-sheet,.editor{transition:none!important}
 }
+
+
+/* Modal presentation — temporarily dismiss the bottom navigation */
+.bottom-nav{
+  transition:transform .34s cubic-bezier(.22,1,.36,1),opacity .24s ease,visibility 0s linear .34s,background-color .22s ease,border-color .22s ease,box-shadow .22s ease;
+  will-change:transform,opacity;
+}
+.bottom-nav.is-suspended{
+  transform:translate3d(0, calc(100% + 28px), 0);
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+  box-shadow:none;
+}
+:root[data-theme="dark"] .bottom-nav.is-suspended{box-shadow:none}
+@media(prefers-reduced-motion:reduce){
+  .bottom-nav,.bottom-nav.is-suspended{transition:none!important}
+}
