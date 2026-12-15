@@ -13,6 +13,8 @@ const CONFIG = Object.freeze({
   SPREADSHEET_ID: '119k30T3wnKelcEi5jH4wyvxdVT0EZIBIMc0hfBYHhxk',
   USERS_SHEET: 'Users',
   SCHEDULES_SHEET: 'Schedules',
+  PUSH_SHEET: 'PushSubscriptions',
+  PUSH_LOG_SHEET: 'PushLog',
   SESSION_TTL_SECONDS: 60 * 60 * 24 * 14,
   TOKEN_ISSUER: 'jadwal-api',
   USERS_HEADERS: ['user_id', 'username', 'password_hash', 'display_name', 'status', 'password_temp', 'role', 'created_at', 'updated_at', 'must_change_password', 'session_version'],
@@ -59,6 +61,10 @@ function doPost(e) {
           requireAdmin_(user); result = { updated: adminSetUserStatus_(body.user_id, body.status) }; break;
         case 'admin.users.resetPassword':
           requireAdmin_(user); result = { updated: adminResetPassword_(body.user_id, body.password) }; break;
+        case 'notifications.register':
+          result = { registered: registerPushSubscription_(user.user_id, body.fcm_token, body.device_label) }; break;
+        case 'notifications.unregister':
+          result = { removed: removePushSubscription_(user.user_id, body.fcm_token) }; break;
         case 'schedules.list':
           result = { schedules: listSchedules_(user.user_id, body) };
           break;
@@ -98,6 +104,8 @@ function setupDatabase() {
   const ss = spreadsheet_();
   ensureSheet_(ss, CONFIG.USERS_SHEET, CONFIG.USERS_HEADERS);
   ensureSheet_(ss, CONFIG.SCHEDULES_SHEET, CONFIG.SCHEDULES_HEADERS);
+  ensureSheet_(ss, CONFIG.PUSH_SHEET, ['user_id','fcm_token','device_label','updated_at']);
+  ensureSheet_(ss, CONFIG.PUSH_LOG_SHEET, ['user_id','schedule_id','occurrence_key','sent_at']);
   ensureProperty_('SESSION_SIGNING_SECRET', Utilities.getUuid() + Utilities.getUuid());
   console.log('Jadwal database siap: ' + ss.getUrl());
 }
@@ -545,4 +553,155 @@ function apiError_(code, message) {
 function json_(value) {
   return ContentService.createTextOutput(JSON.stringify(value))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+
+/* Firebase Cloud Messaging: device registration and scheduled reminders. */
+function registerPushSubscription_(userId, token, deviceLabel) {
+  const fcmToken = String(token || '').trim();
+  if (fcmToken.length < 40 || fcmToken.length > 4096) throw apiError_('VALIDATION_ERROR','Token perangkat tidak valid.');
+  const sh = sheet_(CONFIG.PUSH_SHEET);
+  const data = sh.getDataRange().getValues();
+  const headers = data[0];
+  const tokenCol = headers.indexOf('fcm_token');
+  const row = data.findIndex((r,i)=>i>0 && String(r[tokenCol])===fcmToken);
+  const values = [userId, fcmToken, String(deviceLabel||'').slice(0,180), new Date()];
+  if (row > 0) sh.getRange(row+1,1,1,values.length).setValues([values]);
+  else sh.appendRow(values);
+  return true;
+}
+
+function removePushSubscription_(userId, token) {
+  const sh=sheet_(CONFIG.PUSH_SHEET), data=sh.getDataRange().getValues(), h=data[0];
+  const u=h.indexOf('user_id'), t=h.indexOf('fcm_token');
+  for(let i=data.length-1;i>0;i--) if(String(data[i][u])===String(userId) && String(data[i][t])===String(token)) sh.deleteRow(i+1);
+  return true;
+}
+
+/** Run once after adding FCM service-account Script Properties. */
+function installReminderTrigger() {
+  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='sendDuePushReminders').forEach(t=>ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('sendDuePushReminders').timeBased().everyMinutes(1).create();
+  console.log('Trigger pengingat FCM dipasang.');
+}
+
+/** Runs every minute and sends due reminders to each user's registered devices. */
+function sendDuePushReminders() {
+  const props=PropertiesService.getScriptProperties();
+  if(!props.getProperty('FCM_SERVICE_ACCOUNT_EMAIL') || !props.getProperty('FCM_PRIVATE_KEY') || !props.getProperty('FCM_PROJECT_ID')) {
+    console.log('FCM belum dikonfigurasi: isi FCM_SERVICE_ACCOUNT_EMAIL, FCM_PRIVATE_KEY, dan FCM_PROJECT_ID.');
+    return;
+  }
+  const tz=spreadsheet_().getSpreadsheetTimeZone();
+  const local=Utilities.formatDate(new Date(),tz,'yyyy-MM-dd|HH:mm').split('|');
+  const p=local[0].split('-').map(Number), tm=local[1].split(':').map(Number);
+  const nowStamp=Date.UTC(p[0],p[1]-1,p[2],tm[0],tm[1]);
+  const schedules=readRows_(sheet_(CONFIG.SCHEDULES_SHEET)).map(normalizeSchedule_);
+  const subscriptions=readRows_(sheet_(CONFIG.PUSH_SHEET));
+  if(!subscriptions.length) return;
+  const logSheet=sheet_(CONFIG.PUSH_LOG_SHEET), logData=logSheet.getDataRange().getValues(), logHeaders=logData[0];
+  const logged=new Set(logData.slice(1).map(r=>String(r[logHeaders.indexOf('occurrence_key')])));
+  const today=local[0], todayParts=today.split('-').map(Number);
+  let accessToken=null;
+  schedules.forEach(item=>{
+    if(item.is_completed || item.reminder_offset==='none') return;
+    if(!isScheduleOccurrenceToday_(item,today,todayParts)) return;
+    const time=item.start_time.split(':').map(Number);
+    const startStamp=Date.UTC(todayParts[0],todayParts[1]-1,todayParts[2],time[0],time[1]);
+    const reminderStamp=startStamp-Number(item.reminder_offset||0)*60000;
+    const elapsed=nowStamp-reminderStamp;
+    if(elapsed<0 || elapsed>120000) return;
+    const occurrenceKey=item.schedule_id+'|'+today+'|'+item.start_time;
+    if(logged.has(occurrenceKey)) return;
+    const targets=subscriptions.filter(s=>String(s.user_id)===item.user_id);
+    if(!targets.length) return;
+    if(!accessToken) accessToken=getFcmAccessToken_();
+    let sent=false;
+    targets.forEach(target=>{
+      const ok=sendFcmMessage_(accessToken,String(target.fcm_token),{
+        title:'Pengingat Jadwal',
+        body:item.title+' · '+item.start_time+(item.label?' · '+item.label:''),
+        tag:occurrenceKey,
+        url:'/Jadwal/'
+      });
+      if(ok) sent=true;
+    });
+    if(sent) {
+      logSheet.appendRow([item.user_id,item.schedule_id,occurrenceKey,new Date()]);
+      logged.add(occurrenceKey);
+    }
+  });
+}
+
+function isScheduleOccurrenceToday_(item,today,todayParts) {
+  if(item.date>today) return false;
+  const base=item.date.split('-').map(Number);
+  const baseUtc=Date.UTC(base[0],base[1]-1,base[2]);
+  const todayUtc=Date.UTC(todayParts[0],todayParts[1]-1,todayParts[2]);
+  const days=Math.floor((todayUtc-baseUtc)/86400000);
+  if(days<0) return false;
+  if(item.repeat_rule==='once') return days===0;
+  if(item.repeat_rule==='daily') return true;
+  if(item.repeat_rule==='weekly') return days%7===0;
+  if(item.repeat_rule==='monthly') return base[2]===todayParts[2];
+  return false;
+}
+
+function getFcmAccessToken_() {
+  const cache=CacheService.getScriptCache(), cached=cache.get('FCM_ACCESS_TOKEN');
+  if(cached) return cached;
+  const props=PropertiesService.getScriptProperties();
+  const email=props.getProperty('FCM_SERVICE_ACCOUNT_EMAIL');
+  const privateKey=String(props.getProperty('FCM_PRIVATE_KEY')||'').replace(/\\n/g,'\n');
+  const now=Math.floor(Date.now()/1000);
+  const header=base64Url_(JSON.stringify({alg:'RS256',typ:'JWT'}));
+  const claim=base64Url_(JSON.stringify({
+    iss:email,
+    scope:'https://www.googleapis.com/auth/firebase.messaging',
+    aud:'https://oauth2.googleapis.com/token',
+    iat:now,
+    exp:now+3600
+  }));
+  const unsigned=header+'.'+claim;
+  const signature=Utilities.computeRsaSha256Signature(unsigned,privateKey);
+  const assertion=unsigned+'.'+base64UrlBytes_(signature);
+  const response=UrlFetchApp.fetch('https://oauth2.googleapis.com/token',{
+    method:'post',
+    payload:{grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:assertion},
+    muteHttpExceptions:true
+  });
+  const status=response.getResponseCode(), body=JSON.parse(response.getContentText()||'{}');
+  if(status<200||status>=300||!body.access_token) throw new Error('FCM OAuth gagal ('+status+'): '+(body.error_description||body.error||'unknown'));
+  cache.put('FCM_ACCESS_TOKEN',body.access_token,Math.min(3300,Number(body.expires_in||3600)-60));
+  return body.access_token;
+}
+
+function sendFcmMessage_(accessToken, fcmToken, notification) {
+  const projectId=PropertiesService.getScriptProperties().getProperty('FCM_PROJECT_ID');
+  const response=UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/'+encodeURIComponent(projectId)+'/messages:send',{
+    method:'post',
+    contentType:'application/json',
+    headers:{Authorization:'Bearer '+accessToken},
+    payload:JSON.stringify({message:{
+      token:fcmToken,
+      data:{
+        title:notification.title,
+        body:notification.body,
+        tag:notification.tag,
+        url:notification.url
+      }
+    }}),
+    muteHttpExceptions:true
+  });
+  const status=response.getResponseCode();
+  if(status>=200&&status<300) return true;
+  const textBody=response.getContentText();
+  if(status===404 || textBody.indexOf('UNREGISTERED')>=0) removeInvalidFcmToken_(fcmToken);
+  console.error('FCM send failed ('+status+'): '+textBody.slice(0,500));
+  return false;
+}
+
+function removeInvalidFcmToken_(token) {
+  const sh=sheet_(CONFIG.PUSH_SHEET), data=sh.getDataRange().getValues(), h=data[0], col=h.indexOf('fcm_token');
+  for(let i=data.length-1;i>0;i--) if(String(data[i][col])===String(token)) sh.deleteRow(i+1);
 }
