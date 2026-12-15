@@ -476,3 +476,39 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .agenda-filters{flex-wrap:wrap}
 @media(max-width:640px){.agenda-search{min-height:44px;margin-top:12px}.agenda-search input{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.agenda-search{transition:none}}
+
+
+/* Stage 3B — persistent monochrome theme */
+:root{color-scheme:light;--surface:#fff;--surface-soft:#eeeee9;--field:#fff;--soft-control:#e9e8e2}
+:root[data-theme="dark"]{color-scheme:dark;--paper:#171816;--ink:#f0f0eb;--muted:#a0a198;--line:#343630;--accent:#b9aa91;--surface:#22231f;--surface-soft:#252620;--field:#20211e;--soft-control:#30312b}
+:root[data-theme="dark"] body,:root[data-theme="dark"] .app-shell{background:var(--paper);color:var(--ink)}
+:root[data-theme="dark"] .topbar{background:var(--paper);border-color:var(--line)}
+:root[data-theme="dark"] .account-menu,:root[data-theme="dark"] .editor,:root[data-theme="dark"] .stats-panel,:root[data-theme="dark"] .stat-card,:root[data-theme="dark"] .focus-timer-card,:root[data-theme="dark"] .focus-settings{background:var(--surface);color:var(--ink);border-color:var(--line);box-shadow:0 14px 36px #0005}
+:root[data-theme="dark"] .progress-panel,:root[data-theme="dark"] .focus-timer-ring>div{background:var(--surface-soft);color:var(--ink)}
+:root[data-theme="dark"] .ring-inner{background:var(--surface-soft)}
+:root[data-theme="dark"] .tabs button.active,:root[data-theme="dark"] .week-strip button.chosen,:root[data-theme="dark"] .month-grid button.chosen{background:var(--soft-control);border-color:var(--line);color:var(--ink)}
+:root[data-theme="dark"] .agenda-search,:root[data-theme="dark"] .editor input,:root[data-theme="dark"] .editor select,:root[data-theme="dark"] .login-form input,:root[data-theme="dark"] .agenda-filters select,:root[data-theme="dark"] .focus-settings select{background:var(--field);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .agenda-search button,:root[data-theme="dark"] .secondary,:root[data-theme="dark"] .focus-presets button,:root[data-theme="dark"] .focus-complete-task{background:var(--surface-soft);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .primary,:root[data-theme="dark"] .focus-controls .primary{background:#e8e8e1;color:#20211f;border-color:#e8e8e1}
+:root[data-theme="dark"] .avatar{background:#34352f;color:var(--ink)}
+:root[data-theme="dark"] .status-not_started{background:#34352f;color:#c4c4bb}
+:root[data-theme="dark"] .status-in_progress{background:#293640;color:#a8c5d8}
+:root[data-theme="dark"] .status-completed{background:#29372b;color:#b2c9ad}
+:root[data-theme="dark"] .status-missed{background:#3a2d2a;color:#d5aaa0}
+:root[data-theme="dark"] .monthly-chart-track{background:#363730}
+:root[data-theme="dark"] .monthly-chart-bar{background:#696a61}
+:root[data-theme="dark"] .monthly-chart-track i{background:#deded5}
+:root[data-theme="dark"] .history-check{background:#303b2f;color:#b2c9ad}
+:root[data-theme="dark"] .session-check-screen{background:var(--paper)}
+:root[data-theme="dark"] .session-loader{border-color:#3a3b35;border-top-color:#ededdf}
+:root[data-theme="dark"] .empty-state strong{color:var(--ink)}
+:root[data-theme="dark"] .habit-card,:root[data-theme="dark"] .habit-create,:root[data-theme="dark"] .habit-empty,:root[data-theme="dark"] .focus-launch-card{background:var(--surface);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .habit-card-main>strong,:root[data-theme="dark"] .habit-empty strong,:root[data-theme="dark"] .calendar-event-row,:root[data-theme="dark"] .calendar-event-title{color:var(--ink)}
+:root[data-theme="dark"] .habit-check{background:var(--surface-soft);border-color:var(--line)}
+:root[data-theme="dark"] .habit-week i{background:#42433d}
+:root[data-theme="dark"] .habit-week i.filled{background:#deded5}
+:root[data-theme="dark"] .focus-timer-ring{background:conic-gradient(#deded5 var(--focus-progress),#41423b var(--focus-progress))}
+:root[data-theme="dark"] .theme-toggle{color:#d7cbb6}
+.theme-toggle{display:flex;align-items:center;gap:8px}
+.app-shell,:root,:root *{transition:background-color .22s ease,border-color .22s ease,color .18s ease}
+@media(prefers-reduced-motion:reduce){.app-shell,:root,:root *{transition:none}}
