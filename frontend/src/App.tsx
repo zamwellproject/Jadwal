@@ -250,6 +250,25 @@ function App() {
     .sort((a, b) => b.count - a.count)
     .slice(0, 5);
   const maxCategoryCount = Math.max(1, ...categoryStats.map(category => category.count));
+  const monthStart = new Date(clock.getFullYear(), clock.getMonth(), 1);
+  const monthEnd = new Date(clock.getFullYear(), clock.getMonth() + 1, 0);
+  const monthItems = items.filter(item => item.date >= iso(monthStart) && item.date <= iso(monthEnd));
+  const monthlyActivity = Array.from({ length: Math.ceil(monthEnd.getDate() / 7) }, (_, index) => {
+    const startDay = index * 7 + 1;
+    const endDay = Math.min(startDay + 6, monthEnd.getDate());
+    const group = monthItems.filter(item => {
+      const day = Number(item.date.slice(8, 10));
+      return day >= startDay && day <= endDay;
+    });
+    return { label: `${startDay}–${endDay}`, count: group.length, completed: group.filter(item => item.is_completed).length };
+  });
+  const maxMonthlyCount = Math.max(1, ...monthlyActivity.map(week => week.count));
+  const monthlyCompleted = monthItems.filter(item => item.is_completed).length;
+  const monthlyMissed = monthItems.filter(item => activityStatus(item, clock) === 'missed').length;
+  const monthlyRate = monthItems.length ? Math.round(monthlyCompleted / monthItems.length * 100) : 0;
+  const completedHistory = items.filter(item => item.is_completed)
+    .sort((a, b) => (b.date + b.start_time).localeCompare(a.date + a.start_time))
+    .slice(0, 5);
   const openEditor = (item?: Schedule) => { setEditing(item || null); setDraft(item ? {title:item.title,label:item.label,date:item.date,start_time:item.start_time,duration_min:item.duration_min,repeat_rule:item.repeat_rule,reminder_offset:item.reminder_offset,priority:item.priority || 'medium'} : blankDraft(selected)); setError(''); setModal(true); };
   const moveDate = (delta: number) => { const d=dateFromISO(selected); if(view==='month') d.setMonth(d.getMonth()+delta); else d.setDate(d.getDate()+delta*(view==='week'?7:1)); setSelected(iso(d)); };
   const submitBootstrap = async (e: FormEvent) => {
@@ -359,6 +378,23 @@ function App() {
           <article className="stats-panel category-panel">
             <div className="stats-panel-heading"><div><span className="eyebrow">DISTRIBUSI</span><h3>Kategori teratas</h3></div></div>
             {categoryStats.length ? <div className="category-stats">{categoryStats.map(category => <div className="category-stat" key={category.label}><div><span>{category.label}</span><strong>{category.count}</strong></div><div className="category-track"><i style={{ width: (category.count / maxCategoryCount * 100) + '%' }} /></div></div>)}</div> : <p className="stats-empty">Kategori akan terlihat setelah jadwal ditambahkan.</p>}
+          </article>
+        </div>
+        <div className="stats-panels analytics-panels">
+          <article className="stats-panel">
+            <div className="stats-panel-heading"><div><span className="eyebrow">TREN BULANAN</span><h3>Aktivitas bulan {monthName.format(clock)}</h3></div><span className="stats-total">{monthItems.length} agenda</span></div>
+            <div className="monthly-chart" role="img" aria-label="Grafik aktivitas per pekan pada bulan ini">
+              {monthlyActivity.map((week, index) => <div className="monthly-chart-week" key={week.label}><div className="monthly-chart-track"><span className="monthly-chart-bar" style={{height:(week.count/maxMonthlyCount*100)+'%'}}/><i style={{height:(week.completed/maxMonthlyCount*100)+'%'}}/></div><strong>{week.count}</strong><small>Pekan {index+1}</small><em>Tgl {week.label}</em></div>)}
+            </div>
+            <div className="monthly-summary">
+              <div><span>Penyelesaian</span><strong>{monthlyRate}%</strong></div>
+              <div><span>Selesai</span><strong>{monthlyCompleted}</strong></div>
+              <div><span>Terlewat</span><strong>{monthlyMissed}</strong></div>
+            </div>
+          </article>
+          <article className="stats-panel history-panel">
+            <div className="stats-panel-heading"><div><span className="eyebrow">JEJAK PROGRES</span><h3>Riwayat selesai</h3></div><span className="stats-total">5 terbaru</span></div>
+            {completedHistory.length ? <div className="completed-history">{completedHistory.map(item=><button className="history-item" key={item.schedule_id} onClick={()=>setDetailItem(item)}><span className="history-check"><Check size={13}/></span><span className="history-copy"><strong>{item.title}</strong><small>{fullDate(item.date)} · {item.start_time}</small></span><ArrowRight size={14}/></button>)}</div> : <p className="stats-empty">Kegiatan yang selesai akan tercatat di sini.</p>}
           </article>
         </div>
       </section>
