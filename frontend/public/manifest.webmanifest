@@ -1,0 +1,12 @@
+{
+  "id": "/Jadwal/",
+  "name": "Jadwal",
+  "short_name": "Jadwal",
+  "description": "Ruang sederhana untuk mengatur harimu.",
+  "lang": "id-ID",
+  "start_url": "/Jadwal/",
+  "scope": "/Jadwal/",
+  "display": "standalone",
+  "background_color": "#f6f6f4",
+  "theme_color": "#f6f6f4"
+}
