@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, useRef, type CSSProperties, type FormEvent } from 'react';
 import { Sun, Moon, Search, FileSpreadsheet, FileText, ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, LogOut, Plus, Sparkles, Trash2, X, Home, ListTodo, UserRound, Flame, Timer, Play, Pause, RotateCcw, Target, GripVertical } from 'lucide-react';
 import { api, clearToken, getToken, saveToken, type Habit, type Schedule, type User } from './api';
 import AdminPanel from './AdminPanel';
@@ -172,6 +172,7 @@ function App() {
   const [draggingScheduleId, setDraggingScheduleId] = useState<string | null>(null);
   const [dropTargetDate, setDropTargetDate] = useState<string | null>(null);
   const [movingScheduleId, setMovingScheduleId] = useState<string | null>(null);
+  const pendingCompletionIds = useRef(new Set<string>());
 
   useEffect(() => {
     if (!token || !user?.username || user.must_change_password) { setHabits([]); return; }
@@ -380,7 +381,8 @@ function App() {
     };
   }, [draggingScheduleId, items]);
   const toggle = async (item: Schedule) => {
-    if (!token) return;
+    if (!token || pendingCompletionIds.current.has(item.schedule_id)) return;
+    pendingCompletionIds.current.add(item.schedule_id);
     const nextCompleted = !item.is_completed;
     const updatedItem = { ...item, is_completed: nextCompleted };
     setItems(prev => prev.map(current => current.schedule_id === item.schedule_id ? updatedItem : current));
@@ -392,6 +394,8 @@ function App() {
       setDetailItem(current => current?.schedule_id === item.schedule_id ? item : current);
       playSound('error');
       setError('Status agenda gagal disimpan. Perubahan dikembalikan: ' + (e as Error).message);
+    } finally {
+      pendingCompletionIds.current.delete(item.schedule_id);
     }
   };
   const remove = async () => { if(!token||!editing)return; if(!confirm('Hapus jadwal ini?'))return;playSound('loading');try{await api.remove(token,editing.schedule_id);setItems(prev=>prev.filter(x=>x.schedule_id!==editing.schedule_id));setModal(false);playSound('delete');}catch(e){playSound('error');setError((e as Error).message);} };
@@ -532,7 +536,7 @@ function App() {
       {(activeTab==='calendar'||activeTab==='agenda')&&<section className="planner">
         <div className="planner-head"><div><p className="eyebrow">{activeTab==='calendar'?'PETA WAKTU':'DAFTAR KEGIATAN'}</p><h2>{activeTab==='calendar'?'Kalender kegiatan':view==='day'?'Agenda harian':view==='week'?'Agenda pekanan':'Agenda bulanan'}</h2></div><div className="planner-actions"><button className={'notification-button ' + (notificationsEnabled?'is-enabled':'')} onClick={enableNotifications}>{notificationsEnabled?'Perangkat terdaftar':'Aktifkan notifikasi'}</button><button className="primary add-button" onClick={()=>openEditor()}><Plus size={17}/> <span>Tambah jadwal</span></button></div></div>
         {activeTab==='agenda'&&<div className="view-row"><div className="tabs">{(['day','week','month'] as const).map(v=><button className={view===v?'active':''} onClick={()=>setView(v)} key={v}>{v==='day'?'Harian':v==='week'?'Pekan': 'Bulan'}</button>)}</div><div className="date-nav"><button onClick={()=>moveDate(-1)} aria-label="Sebelumnya"><ArrowLeft size={16}/></button><strong>{view==='day'?fullDate(selected):view==='week'?weekLabel:monthName.format(dateFromISO(selected))}</strong><button onClick={()=>moveDate(1)} aria-label="Berikutnya"><ArrowRight size={16}/></button><button className="today-button" onClick={()=>setSelected(iso(today))}>Hari ini</button></div></div>
-        {activeTab==='agenda'&&view==='day'&&<div className="week-strip day-drop-strip">{weekDates.map(d=><button key={d} data-drop-date={d} className={`${d===selected?'chosen':''} ${dropTargetDate===d?'drop-target':''}`} onClick={()=>setSelected(d)}><span>{new Intl.DateTimeFormat('id-ID',{weekday:'long'}).format(dateFromISO(d))}</span><strong>{dateFromISO(d).getDate()}</strong><small>{shortDate(d)}</small><i>{items.some(x=>x.date===d)?'•':''}</i></button>)}</div>}}
+        {activeTab==='agenda'&&view==='day'&&<div className="week-strip day-drop-strip">{weekDates.map(d=><button key={d} data-drop-date={d} className={`${d===selected?'chosen':''} ${dropTargetDate===d?'drop-target':''}`} onClick={()=>setSelected(d)}><span>{new Intl.DateTimeFormat('id-ID',{weekday:'long'}).format(dateFromISO(d))}</span><strong>{dateFromISO(d).getDate()}</strong><small>{shortDate(d)}</small><i>{items.some(x=>x.date===d)?'•':''}</i></button>)}</div>}
         {activeTab==='calendar'&&<div className="calendar-focus"><div className="calendar-focus-head"><button onClick={()=>moveDate(-1)} aria-label="Bulan sebelumnya"><ArrowLeft size={16}/></button><strong>{monthName.format(dateFromISO(selected))}</strong><button onClick={()=>moveDate(1)} aria-label="Bulan berikutnya"><ArrowRight size={16}/></button><button className="today-button" onClick={()=>setSelected(iso(today))}>Hari ini</button></div><div className="month-weekdays">{['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(day=><span key={day}>{day}</span>)}</div><div className="month-grid calendar-focus-grid">{Array.from({length:monthOffset},(_,i)=><span key={'blank'+i}/>)}{Array.from({length:monthDays},(_,i)=>{const d=new Date(dateFromISO(selected).getFullYear(),dateFromISO(selected).getMonth(),i+1);const key=iso(d);const count=items.filter(x=>x.date===key).length;return <button key={key} className={key===selected?'chosen':''} onClick={()=>setSelected(key)}><span>{i+1}</span>{count>0&&<i/>}</button>})}</div><div className="calendar-selected-summary"><div><p className="eyebrow">AGENDA PADA TANGGAL INI</p><h3>{fullDate(selected)}</h3></div><span>{dayItems.length} kegiatan</span></div>{dayItems.length?dayItems.map(item=><button type="button" className="calendar-event-row" key={item.schedule_id} onClick={()=>setDetailItem(item)}><span className="calendar-event-time">{item.start_time}</span><span className="calendar-event-title">{item.title}<small>{item.label||'Tanpa kategori'}</small></span><span className={'activity-status status-'+activityStatus(item,clock)}>{activityStatusLabel[activityStatus(item,clock)]}</span><ChevronDown size={15}/></button>):<p className="calendar-no-events">Belum ada kegiatan pada tanggal ini.</p>}</div>}
         {activeTab==='agenda'&&view==='week'&&<><div className="week-strip">{weekDates.map(d=><button key={d} data-drop-date={d} className={`${d===selected?'chosen':''} ${dropTargetDate===d?'drop-target':''}`} onClick={()=>setSelected(d)}><span>{new Intl.DateTimeFormat('id-ID',{weekday:'long'}).format(dateFromISO(d))}</span><strong>{dateFromISO(d).getDate()}</strong><small>{shortDate(d)}</small><i>{items.some(x=>x.date===d)?'•':''}</i></button>)}</div><p className="period-caption">Pekan {weekLabel}</p></>}
         {activeTab==='agenda'&&view==='month'&&<><div className="month-weekdays">{['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(day=><span key={day}>{day}</span>)}</div><div className="month-grid">{Array.from({length:monthOffset},(_,i)=><span key={'blank'+i}/>)}{Array.from({length:monthDays},(_,i)=>{const d=new Date(dateFromISO(selected).getFullYear(),dateFromISO(selected).getMonth(),i+1);const key=iso(d);return <button key={key} data-drop-date={key} className={`${key===selected?'chosen':''} ${dropTargetDate===key?'drop-target':''}`} onClick={()=>setSelected(key)}>{i+1}{items.some(x=>x.date===key)&&<i/>}</button>})}</div><p className="period-caption">{monthName.format(dateFromISO(selected))} · {monthDays} hari</p></>}
