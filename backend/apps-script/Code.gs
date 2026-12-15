@@ -18,7 +18,7 @@ const CONFIG = Object.freeze({
   USERS_HEADERS: ['user_id', 'username', 'password_hash', 'display_name', 'status', 'password_temp', 'role', 'created_at', 'updated_at', 'must_change_password', 'session_version'],
   SCHEDULES_HEADERS: [
     'schedule_id', 'user_id', 'title', 'label', 'date', 'start_time',
-    'duration_min', 'is_completed', 'repeat_rule', 'reminder_offset'
+    'duration_min', 'is_completed', 'repeat_rule', 'reminder_offset', 'priority'
   ],
   REPEAT_RULES: ['once', 'daily', 'weekly', 'monthly'],
   REMINDER_OFFSETS: ['0', '5', '15', 'none']
@@ -329,7 +329,7 @@ function deleteSchedule_(userId, scheduleId) {
 
 function validateSchedule_(input, partial) {
   const result = {};
-  const fields = ['title', 'label', 'date', 'start_time', 'duration_min', 'repeat_rule', 'reminder_offset'];
+  const fields = ['title', 'label', 'date', 'start_time', 'duration_min', 'repeat_rule', 'reminder_offset', 'priority'];
   fields.forEach(key => {
     if (partial && !Object.prototype.hasOwnProperty.call(input, key)) return;
     result[key] = input[key];
@@ -366,6 +366,12 @@ function validateSchedule_(input, partial) {
       throw apiError_('VALIDATION_ERROR', 'reminder_offset tidak valid.');
     }
   }
+  if (!partial || Object.prototype.hasOwnProperty.call(result, 'priority')) {
+    result.priority = String(result.priority || 'medium');
+    if (!['low', 'medium', 'high'].includes(result.priority)) {
+      throw apiError_('VALIDATION_ERROR', 'priority tidak valid.');
+    }
+  }
   return result;
 }
 
@@ -373,7 +379,7 @@ function scheduleToRow_(item) {
   return [
     item.schedule_id, item.user_id, item.title, item.label || '', item.date,
     item.start_time, Number(item.duration_min), Boolean(item.is_completed),
-    item.repeat_rule, String(item.reminder_offset)
+    item.repeat_rule, String(item.reminder_offset), String(item.priority || 'medium')
   ];
 }
 
@@ -388,7 +394,8 @@ function normalizeSchedule_(row) {
     duration_min: Number(row.duration_min),
     is_completed: row.is_completed === true || String(row.is_completed) === 'true',
     repeat_rule: String(row.repeat_rule),
-    reminder_offset: String(row.reminder_offset)
+    reminder_offset: String(row.reminder_offset),
+    priority: String(row.priority || 'medium')
   };
 }
 
