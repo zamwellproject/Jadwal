@@ -69,6 +69,32 @@ function App() {
   const completed = dayItems.filter(x=>x.is_completed).length;
   const totalMinutes = dayItems.reduce((n,x)=>n+x.duration_min,0);
   const doneMinutes = dayItems.filter(x=>x.is_completed).reduce((n,x)=>n+x.duration_min,0);
+  const todayKey = iso(today);
+  const todayItems = items.filter(item => item.date === todayKey);
+  const todayDone = todayItems.filter(item => item.is_completed).length;
+  const todayPending = todayItems.length - todayDone;
+  const statsWeekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  statsWeekStart.setDate(statsWeekStart.getDate() - ((statsWeekStart.getDay() + 6) % 7));
+  const statsWeekDates = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(statsWeekStart);
+    date.setDate(date.getDate() + index);
+    return iso(date);
+  });
+  const weeklyActivity = statsWeekDates.map(date => ({
+    date,
+    count: items.filter(item => item.date === date).length,
+    completed: items.filter(item => item.date === date && item.is_completed).length
+  }));
+  const maxWeeklyCount = Math.max(1, ...weeklyActivity.map(day => day.count));
+  const categoryStats = Array.from(items.reduce((map, item) => {
+    const label = item.label?.trim() || 'Tanpa kategori';
+    map.set(label, (map.get(label) || 0) + 1);
+    return map;
+  }, new Map<string, number>()).entries())
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5);
+  const maxCategoryCount = Math.max(1, ...categoryStats.map(category => category.count));
   const openEditor = (item?: Schedule) => { setEditing(item || null); setDraft(item ? {title:item.title,label:item.label,date:item.date,start_time:item.start_time,duration_min:item.duration_min,repeat_rule:item.repeat_rule,reminder_offset:item.reminder_offset,priority:item.priority || 'medium'} : blankDraft(selected)); setError(''); setModal(true); };
   const moveDate = (delta: number) => { const d=dateFromISO(selected); if(view==='month') d.setMonth(d.getMonth()+delta); else d.setDate(d.getDate()+delta*(view==='week'?7:1)); setSelected(iso(d)); };
   const submitBootstrap = async (e: FormEvent) => {
@@ -157,6 +183,26 @@ function App() {
     {showAdmin && user.role==='admin' ? <AdminPanel token={token!} onBack={()=>setShowAdmin(false)} /> : <main className="content">
       <section className="welcome"><div><p className="eyebrow">RINGKASAN HARI INI</p><h1>Halo, {user.display_name.split(' ')[0]}<span className="period">.</span></h1><p className="muted">Satu langkah kecil tetap sebuah kemajuan.</p></div><div className="welcome-mark"><Sparkles size={24}/></div></section>
       <section className="progress-panel"><div className="progress-heading"><div><span className="eyebrow">IRAMA HARI INI</span><h2>Pelan, tapi berjalan.</h2></div><span className="progress-date">{dateFromISO(iso(today)).getDate()} / {monthName.format(today)}</span></div><div className="rings"><ProgressRing value={dayItems.length?completed/dayItems.length*100:0} label="Agenda selesai" detail={`${completed} dari ${dayItems.length} agenda`}/><ProgressRing value={totalMinutes?doneMinutes/totalMinutes*100:0} label="Waktu terpakai" detail={`${doneMinutes} dari ${totalMinutes} menit`}/></div></section>
+      <section className="dashboard-section">
+        <div className="section-heading"><div><p className="eyebrow">GAMBARAN AKTIVITAS</p><h2>Statistik jadwal</h2></div><span className="stats-period">Minggu ini</span></div>
+        <div className="stats-cards">
+          <article className="stat-card"><span>Total agenda hari ini</span><strong>{todayItems.length}</strong><small>Rencana pada {shortDate(todayKey)}</small></article>
+          <article className="stat-card"><span>Belum selesai</span><strong>{todayPending}</strong><small>Agenda yang masih menunggu</small></article>
+          <article className="stat-card"><span>Sudah selesai</span><strong>{todayDone}</strong><small>{todayItems.length ? Math.round(todayDone / todayItems.length * 100) : 0}% dari agenda hari ini</small></article>
+        </div>
+        <div className="stats-panels">
+          <article className="stats-panel">
+            <div className="stats-panel-heading"><div><span className="eyebrow">KONSISTENSI</span><h3>Aktivitas pekan ini</h3></div><span className="stats-total">{weeklyActivity.reduce((sum, day) => sum + day.count, 0)} agenda</span></div>
+            <div className="weekly-chart" role="img" aria-label="Grafik jumlah agenda setiap hari pada minggu ini">
+              {weeklyActivity.map(day => <div className="chart-day" key={day.date}><div className="chart-track"><span className="chart-bar" style={{ height: (day.count / maxWeeklyCount * 100) + '%' }} /></div><strong>{day.count}</strong><small>{new Intl.DateTimeFormat('id-ID', { weekday: 'short' }).format(dateFromISO(day.date))}</small></div>)}
+            </div>
+          </article>
+          <article className="stats-panel category-panel">
+            <div className="stats-panel-heading"><div><span className="eyebrow">DISTRIBUSI</span><h3>Kategori teratas</h3></div></div>
+            {categoryStats.length ? <div className="category-stats">{categoryStats.map(category => <div className="category-stat" key={category.label}><div><span>{category.label}</span><strong>{category.count}</strong></div><div className="category-track"><i style={{ width: (category.count / maxCategoryCount * 100) + '%' }} /></div></div>)}</div> : <p className="stats-empty">Kategori akan terlihat setelah jadwal ditambahkan.</p>}
+          </article>
+        </div>
+      </section>
       <section className="planner">
         <div className="planner-head"><div><p className="eyebrow">RUANG RENCANA</p><h2>{view==='day'?'Agenda harian':view==='week'?'Agenda pekanan':'Agenda bulanan'}</h2></div><div className="planner-actions"><button className={'notification-button ' + (notificationsEnabled?'is-enabled':'')} onClick={enableNotifications}>{notificationsEnabled?'Perangkat terdaftar':'Aktifkan notifikasi'}</button><button className="primary add-button" onClick={()=>openEditor()}><Plus size={17}/> <span>Tambah jadwal</span></button></div></div>
         <div className="view-row"><div className="tabs">{(['day','week','month'] as const).map(v=><button className={view===v?'active':''} onClick={()=>setView(v)} key={v}>{v==='day'?'Harian':v==='week'?'Pekan': 'Bulan'}</button>)}</div><div className="date-nav"><button onClick={()=>moveDate(-1)} aria-label="Sebelumnya"><ArrowLeft size={16}/></button><strong>{view==='day'?fullDate(selected):view==='week'?weekLabel:monthName.format(dateFromISO(selected))}</strong><button onClick={()=>moveDate(1)} aria-label="Berikutnya"><ArrowRight size={16}/></button><button className="today-button" onClick={()=>setSelected(iso(today))}>Hari ini</button></div></div>
