@@ -21,36 +21,64 @@ const blankDraft = (date: string): Draft => ({ title: '', label: 'Pribadi', date
 
 type UiSound = 'success' | 'error' | 'loading' | 'complete' | 'delete' | 'tap';
 let sharedUiAudioContext: AudioContext | null = null;
-function playUiSound(kind: UiSound) {
+function getUiAudioContext(): AudioContext | null {
   try {
-    const AudioContextClass = window.AudioContext;
-    if (!AudioContextClass) return;
-    const context = sharedUiAudioContext || (sharedUiAudioContext = new AudioContextClass());
-    void context.resume();
-    const patterns: Record<UiSound, number[]> = {
-      success: [523.25, 659.25, 783.99],
-      error: [330, 246.94],
-      loading: [440],
-      complete: [587.33, 783.99, 987.77],
-      delete: [392, 293.66],
-      tap: [660]
-    };
-    const notes = patterns[kind];
+    const audioWindow = window as typeof window & { webkitAudioContext?: typeof AudioContext };
+    const AudioContextClass = window.AudioContext || audioWindow.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    if (!sharedUiAudioContext || sharedUiAudioContext.state === 'closed') {
+      sharedUiAudioContext = new AudioContextClass();
+    }
+    return sharedUiAudioContext;
+  } catch { return null; }
+}
+async function unlockUiAudio() {
+  const context = getUiAudioContext();
+  if (!context) return;
+  try {
+    if (context.state !== 'running') await context.resume();
+    // A short, silent oscillator unlocks audio output on browsers that require a gesture.
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    gain.gain.value = 0.00001;
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.015);
+  } catch { /* Browser may still block audio until another user gesture. */ }
+}
+function playUiSound(kind: UiSound) {
+  const context = getUiAudioContext();
+  if (!context) return;
+  const patterns: Record<UiSound, number[]> = {
+    success: [523.25, 659.25, 783.99],
+    error: [392, 311.13, 233.08],
+    loading: [440],
+    complete: [587.33, 739.99, 987.77],
+    delete: [392, 293.66],
+    tap: [659.25]
+  };
+  const notes = patterns[kind];
+  const play = () => {
+    const now = context.currentTime + 0.025;
     notes.forEach((frequency, index) => {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
-      const start = context.currentTime + index * (kind === 'loading' ? 0 : 0.095);
+      const start = now + index * (kind === 'loading' ? 0 : 0.12);
+      const duration = kind === 'loading' ? 0.2 : 0.22;
       oscillator.type = kind === 'error' || kind === 'delete' ? 'triangle' : 'sine';
       oscillator.frequency.setValueAtTime(frequency, start);
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(kind === 'loading' ? 0.025 : 0.045, start + 0.018);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + (kind === 'loading' ? 0.12 : 0.16));
+      gain.gain.exponentialRampToValueAtTime(kind === 'loading' ? 0.055 : 0.09, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
       oscillator.connect(gain);
       gain.connect(context.destination);
       oscillator.start(start);
-      oscillator.stop(start + (kind === 'loading' ? 0.13 : 0.18));
+      oscillator.stop(start + duration + 0.02);
     });
-  } catch { /* Audio tidak didukung atau diblokir browser. */ }
+  };
+  if (context.state === 'running') play();
+  else void context.resume().then(() => { if (context.state === 'running') play(); }).catch(() => {});
 }
 
 function ProgressRing({ value, label, detail }: { value: number; label: string; detail: string }) {
@@ -113,6 +141,18 @@ function App() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [focusRunning]);
+
+  useEffect(() => {
+    const unlock = () => { void unlockUiAudio(); };
+    document.addEventListener('pointerdown', unlock, { passive: true });
+    document.addEventListener('touchend', unlock, { passive: true });
+    document.addEventListener('keydown', unlock);
+    return () => {
+      document.removeEventListener('pointerdown', unlock);
+      document.removeEventListener('touchend', unlock);
+      document.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   const playSound = (kind: UiSound) => { if (soundEnabled) playUiSound(kind); };
 
@@ -264,7 +304,7 @@ function App() {
   if (!token || !user) return <main className="login-shell"><div className="login-mark">J<span>.</span></div><p className="eyebrow">RUANG UNTUK HARI-HARIMU</p><h1>Atur hari,<br/><em>lebih tenang.</em></h1><p className="muted login-copy">Masuk untuk melihat rencana, menjaga ritme, dan memberi ruang pada hal yang penting.</p><form className="login-form" onSubmit={submitLogin}><label>Username<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required /></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required /></label>{error&&<p className="error">{error}</p>}<button className="primary wide" disabled={busy}>{busy?'Memeriksa…':'Masuk ke Jadwal'} <ArrowRight size={17}/></button></form>{bootstrapOpen&&<form className="login-form bootstrap-form" onSubmit={submitBootstrap}><p className="eyebrow">AKTIVASI PERTAMA</p><label>Kode aktivasi<input value={activationCode} onChange={e=>setActivationCode(e.target.value)} autoComplete="off" required/></label><label>Buat password admin<input type="password" minLength={12} value={bootstrapPassword} onChange={e=>setBootstrapPassword(e.target.value)} autoComplete="new-password" required/></label><button className="primary wide" disabled={busy}>{busy?'Mengaktifkan…':'Aktifkan admin utama'}</button></form>}<button className="text-button bootstrap-toggle" type="button" onClick={()=>{setBootstrapOpen(!bootstrapOpen);setError('');}}>{bootstrapOpen?'Tutup aktivasi':'Aktivasi admin utama pertama kali'}</button><p className="tiny-note">Akun pengguna dibuat dan dikelola oleh admin.</p></main>;
 
   return <div className="app-shell">
-    <header className="topbar"><a className="brand" href="#"><span className="brand-mark">J.</span> jadwal</a><div className="top-actions"><span className="date-top">{weekday.format(today)}, {today.getDate()} {monthName.format(today).split(' ')[0]}</span><button className="avatar" onClick={()=>setMenu(!menu)} aria-label="Menu akun">{user.display_name.slice(0,1).toUpperCase()}</button>{menu&&<div className="account-menu"><strong>{user.display_name}</strong><span>{user.username}</span><button onClick={()=>{const next=!soundEnabled;setSoundEnabled(next);localStorage.setItem('jadwal.sound',next?'on':'off');if(next)playUiSound('success');setMenu(false);}}>{soundEnabled?'Matikan suara':'Aktifkan suara'}</button>{user.role==='admin'&&<button onClick={()=>{setShowAdmin(true);setMenu(false);setError('');}}>Manajemen pengguna</button>}<button onClick={()=>{setPasswordModal(true);setMenu(false);setError('');}}>Ganti password</button><button onClick={logout}><LogOut size={15}/> Keluar</button></div>}</div></header>
+    <header className="topbar"><a className="brand" href="#"><span className="brand-mark">J.</span> jadwal</a><div className="top-actions"><span className="date-top">{weekday.format(today)}, {today.getDate()} {monthName.format(today).split(' ')[0]}</span><button className="avatar" onClick={()=>setMenu(!menu)} aria-label="Menu akun">{user.display_name.slice(0,1).toUpperCase()}</button>{menu&&<div className="account-menu"><strong>{user.display_name}</strong><span>{user.username}</span><button onClick={()=>{const next=!soundEnabled;setSoundEnabled(next);localStorage.setItem('jadwal.sound',next?'on':'off');if(next){void unlockUiAudio().then(()=>playUiSound('success'));}setMenu(false);}}>{soundEnabled?'Matikan suara':'Aktifkan suara'}</button>{user.role==='admin'&&<button onClick={()=>{setShowAdmin(true);setMenu(false);setError('');}}>Manajemen pengguna</button>}<button onClick={()=>{setPasswordModal(true);setMenu(false);setError('');}}>Ganti password</button><button onClick={logout}><LogOut size={15}/> Keluar</button></div>}</div></header>
     {showAdmin && user.role==='admin' ? <AdminPanel token={token!} onBack={()=>setShowAdmin(false)} /> : <main className="content">
       {activeTab==='home'&&<>
       <section className="welcome"><div><p className="eyebrow">RINGKASAN HARI INI</p><h1>Halo, {user.display_name.split(' ')[0]}<span className="period">.</span></h1><p className="muted">Satu langkah kecil tetap sebuah kemajuan.</p></div><div className="welcome-mark"><Sparkles size={24}/></div></section>
