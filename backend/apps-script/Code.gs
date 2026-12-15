@@ -15,6 +15,7 @@ const CONFIG = Object.freeze({
   SCHEDULES_SHEET: 'Schedules',
   PUSH_SHEET: 'PushSubscriptions',
   PUSH_LOG_SHEET: 'PushLog',
+  HABITS_SHEET: 'Habits',
   SESSION_TTL_SECONDS: 60 * 60 * 24 * 14,
   TOKEN_ISSUER: 'jadwal-api',
   USERS_HEADERS: ['user_id', 'username', 'password_hash', 'display_name', 'status', 'password_temp', 'role', 'created_at', 'updated_at', 'must_change_password', 'session_version'],
@@ -65,6 +66,8 @@ function doPost(e) {
           result = { registered: registerPushSubscription_(user.user_id, body.fcm_token, body.device_label) }; break;
         case 'notifications.unregister':
           result = { removed: removePushSubscription_(user.user_id, body.fcm_token) }; break;
+        case 'habits.list': result = { habits: listHabits_(user.user_id) }; break;
+        case 'habits.save': result = { habits: saveHabits_(user.user_id, body.habits || []) }; break;
         case 'schedules.list':
           result = { schedules: listSchedules_(user.user_id, body) };
           break;
@@ -106,6 +109,7 @@ function setupDatabase() {
   ensureSheet_(ss, CONFIG.SCHEDULES_SHEET, CONFIG.SCHEDULES_HEADERS);
   ensureSheet_(ss, CONFIG.PUSH_SHEET, ['user_id','fcm_token','device_label','updated_at']);
   ensureSheet_(ss, CONFIG.PUSH_LOG_SHEET, ['user_id','schedule_id','occurrence_key','sent_at']);
+  ensureSheet_(ss, CONFIG.HABITS_SHEET, ['habit_id','user_id','title','created_at','completed_dates','updated_at']);
   ensureProperty_('SESSION_SIGNING_SECRET', Utilities.getUuid() + Utilities.getUuid());
   console.log('Jadwal database siap: ' + ss.getUrl());
 }
@@ -245,6 +249,36 @@ function requireSession_(token) {
     role: String(account.role || 'user'),
     must_change_password: account.must_change_password === true || String(account.must_change_password) === 'true'
   };
+}
+
+function listHabits_(userId) {
+  return readRows_(sheet_(CONFIG.HABITS_SHEET)).filter(r=>String(r.user_id)===String(userId)).map(r=>({
+    habit_id:String(r.habit_id||''), title:String(r.title||''),
+    created_at:r.created_at?new Date(r.created_at).toISOString():'',
+    completed_dates:parseHabitDates_(r.completed_dates)
+  }));
+}
+function saveHabits_(userId,input) {
+  if(!Array.isArray(input)||input.length>100) throw apiError_('VALIDATION_ERROR','Daftar kebiasaan tidak valid (maksimal 100).');
+  const clean=input.map(item=>{
+    const title=String(item.title||'').trim(), dates=Array.isArray(item.completed_dates)?item.completed_dates:[];
+    if(!title||title.length>70) throw apiError_('VALIDATION_ERROR','Nama kebiasaan wajib diisi dan maksimal 70 karakter.');
+    if(dates.length>5000||dates.some(d=>!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(d)))) throw apiError_('VALIDATION_ERROR','Riwayat tanggal tidak valid.');
+    return {habit_id:String(item.habit_id||Utilities.getUuid()),title,completed_dates:Array.from(new Set(dates.map(String))).sort()};
+  });
+  const lock=LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const sh=sheet_(CONFIG.HABITS_SHEET), rows=readRows_(sh), headers=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    const keep=rows.filter(r=>String(r.user_id)!==String(userId)).map(r=>headers.map(k=>r[k]===undefined?'':r[k]));
+    const now=new Date();
+    clean.forEach(h=>keep.push(headers.map(k=>({habit_id:h.habit_id,user_id:userId,title:h.title,created_at:now,completed_dates:JSON.stringify(h.completed_dates),updated_at:now})[k]??'')));
+    if(sh.getLastRow()>1) sh.getRange(2,1,sh.getLastRow()-1,sh.getLastColumn()).clearContent();
+    if(keep.length) sh.getRange(2,1,keep.length,headers.length).setValues(keep);
+    return clean.map(h=>({habit_id:h.habit_id,title:h.title,created_at:now.toISOString(),completed_dates:h.completed_dates}));
+  } finally {lock.releaseLock();}
+}
+function parseHabitDates_(value) {
+  try {const parsed=JSON.parse(String(value||'[]'));return Array.isArray(parsed)?parsed.map(String):[];} catch(_){return [];}
 }
 
 function listSchedules_(userId, filters) {
