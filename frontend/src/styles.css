@@ -806,3 +806,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(prefers-reduced-motion:reduce){
   .agenda-item.is-dragging,.agenda-day-group.drop-target{transition:none!important}
 }
+
+
+/* Instant feedback for agenda completion and touch controls */
+.check-button{transition:background-color .12s ease,border-color .12s ease,color .12s ease,transform .12s ease}
+.check-button:active{transform:scale(.9)}
+.drag-handle{touch-action:none;-webkit-touch-callout:none}
