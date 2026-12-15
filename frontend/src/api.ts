@@ -32,5 +32,6 @@ export const api = {
   complete: (token: string, schedule_id: string, is_completed: boolean) => request<{ schedule: Schedule }>({ action: 'schedules.complete', token, schedule_id, is_completed }),
   remove: (token: string, schedule_id: string) => request<{ deleted: boolean }>({ action: 'schedules.delete', token, schedule_id }),
   changePassword: (token: string, current_password: string, new_password: string) => request<{ password_changed: boolean }>({ action: 'auth.changePassword', token, current_password, new_password }),
+  registerPush: (token: string, fcm_token: string, device_label: string) => request<{ registered: boolean }>({ action: 'notifications.register', token, fcm_token, device_label }),
   logout: (token: string) => request<{ logged_out: boolean }>({ action: 'auth.logout', token })
 };
