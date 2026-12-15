@@ -18,12 +18,48 @@ const templates = [
 ];
 type Draft = { title: string; label: string; date: string; start_time: string; duration_min: number; repeat_rule: Schedule['repeat_rule']; reminder_offset: string; priority: Schedule['priority'] };
 const blankDraft = (date: string): Draft => ({ title: '', label: 'Pribadi', date, start_time: '09:00', duration_min: 30, repeat_rule: 'once', reminder_offset: '5', priority: 'medium' });
+
+type UiSound = 'success' | 'error' | 'loading' | 'complete' | 'delete' | 'tap';
+function playUiSound(kind: UiSound) {
+  try {
+    const AudioContextClass = window.AudioContext;
+    if (!AudioContextClass) return;
+    const context = new AudioContextClass();
+    const patterns: Record<UiSound, number[]> = {
+      success: [523.25, 659.25, 783.99],
+      error: [330, 246.94],
+      loading: [440],
+      complete: [587.33, 783.99, 987.77],
+      delete: [392, 293.66],
+      tap: [660]
+    };
+    const notes = patterns[kind];
+    notes.forEach((frequency, index) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const start = context.currentTime + index * (kind === 'loading' ? 0 : 0.095);
+      oscillator.type = kind === 'error' || kind === 'delete' ? 'triangle' : 'sine';
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(kind === 'loading' ? 0.025 : 0.045, start + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + (kind === 'loading' ? 0.12 : 0.16));
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + (kind === 'loading' ? 0.13 : 0.18));
+    });
+    window.setTimeout(() => { void context.close(); }, 650);
+  } catch { /* Audio tidak didukung atau diblokir browser. */ }
+}
+
 function ProgressRing({ value, label, detail }: { value: number; label: string; detail: string }) {
   return <div className="ring-card"><div className="ring" style={{ background: `conic-gradient(#20211f ${Math.min(100,value)*3.6}deg, #e7e7e2 0deg)` }}><div className="ring-inner"><strong>{Math.round(value)}%</strong></div></div><div><span className="eyebrow">{label}</span><p className="ring-detail">{detail}</p></div></div>;
 }
 function App() {
   const [token, setToken] = useState(getToken());
   const [user, setUser] = useState<User | null>(null);
+  const [checkingSession, setCheckingSession] = useState(() => Boolean(getToken()));
+  const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('jadwal.sound') !== 'off');
   const [items, setItems] = useState<Schedule[]>([]);
   const [view, setView] = useState<'day'|'week'|'month'>('day');
   const [selected, setSelected] = useState(iso(today));
@@ -77,13 +113,16 @@ function App() {
     return () => window.clearInterval(timer);
   }, [focusRunning]);
 
+  const playSound = (kind: UiSound) => { if (soundEnabled) playUiSound(kind); };
+
   const persistHabits = async (next:Habit[]) => {
     if (!token) return;
     setHabits(next);
+    playSound('loading');
     try {
       const saved = await api.habitsSave(token,next.map(h=>({habit_id:h.id,title:h.title,completed_dates:h.completedDates})));
-      setHabits(saved.habits.map(h=>({id:h.habit_id,title:h.title,createdAt:h.created_at,completedDates:h.completed_dates})));
-    } catch(e) { setError('Kebiasaan belum tersimpan ke server: '+(e as Error).message); }
+      setHabits(saved.habits.map(h=>({id:h.habit_id,title:h.title,createdAt:h.created_at,completedDates:h.completed_dates}))); playSound('success');
+    } catch(e) { playSound('error'); setError('Kebiasaan belum tersimpan ke server: '+(e as Error).message); }
   };
 
   const refresh = async (activeToken: string) => {
@@ -92,7 +131,12 @@ function App() {
     if (me.user.must_change_password) { setItems([]); setPasswordModal(true); return; }
     const data = await api.list(activeToken); setItems(data.schedules);
   };
-  useEffect(() => { if (token) refresh(token).catch(e => { setError(e.message); clearToken(); setToken(null); }); }, []);
+  useEffect(() => {
+    if (!token) { setCheckingSession(false); return; }
+    refresh(token)
+      .catch(e => { setError(e.message); clearToken(); setToken(null); })
+      .finally(() => setCheckingSession(false));
+  }, []);
   const dayItems = useMemo(() => items.filter(x => x.date === selected).sort((a,b)=>a.start_time.localeCompare(b.start_time)), [items,selected]);
   const weekStart = useMemo(() => { const d=dateFromISO(selected); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d; },[selected]);
   const weekDates = Array.from({length:7},(_,i)=>{const d=new Date(weekStart);d.setDate(d.getDate()+i);return iso(d);});
@@ -141,10 +185,10 @@ function App() {
     catch(e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
-  const submitLogin = async (e: FormEvent) => { e.preventDefault(); setBusy(true);setError('');try{const result=await api.login(username,password);saveToken(result.token);setToken(result.token);setUser(result.user);if(result.user.must_change_password){setPasswordModal(true);setItems([]);}else{const data=await api.list(result.token);setItems(data.schedules);}}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
-  const saveSchedule = async (e: FormEvent) => { e.preventDefault(); if(!token)return;setBusy(true);setError('');try{if(editing) await api.update(token,editing.schedule_id,draft);else await api.create(token,draft);await refresh(token);setModal(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);} };
-  const toggle = async (item: Schedule) => { if(!token)return; try{await api.complete(token,item.schedule_id,!item.is_completed);setItems(prev=>prev.map(x=>x.schedule_id===item.schedule_id?{...x,is_completed:!x.is_completed}:x));}catch(e){setError((e as Error).message);} };
-  const remove = async () => { if(!token||!editing)return; if(!confirm('Hapus jadwal ini?'))return;try{await api.remove(token,editing.schedule_id);setItems(prev=>prev.filter(x=>x.schedule_id!==editing.schedule_id));setModal(false);}catch(e){setError((e as Error).message);} };
+  const submitLogin = async (e: FormEvent) => { e.preventDefault(); setBusy(true);setError('');playSound('loading');try{const result=await api.login(username,password);saveToken(result.token);setToken(result.token);setUser(result.user);playSound('success');if(result.user.must_change_password){setPasswordModal(true);setItems([]);}else{const data=await api.list(result.token);setItems(data.schedules);}}catch(e){playSound('error');setError((e as Error).message);}finally{setBusy(false);} };
+  const saveSchedule = async (e: FormEvent) => { e.preventDefault(); if(!token)return;setBusy(true);setError('');playSound('loading');try{if(editing) await api.update(token,editing.schedule_id,draft);else await api.create(token,draft);await refresh(token);setModal(false);playSound('success');}catch(e){playSound('error');setError((e as Error).message);}finally{setBusy(false);} };
+  const toggle = async (item: Schedule) => { if(!token)return; playSound('loading'); try{await api.complete(token,item.schedule_id,!item.is_completed);setItems(prev=>prev.map(x=>x.schedule_id===item.schedule_id?{...x,is_completed:!x.is_completed}:x));playSound('complete');}catch(e){playSound('error');setError((e as Error).message);} };
+  const remove = async () => { if(!token||!editing)return; if(!confirm('Hapus jadwal ini?'))return;playSound('loading');try{await api.remove(token,editing.schedule_id);setItems(prev=>prev.filter(x=>x.schedule_id!==editing.schedule_id));setModal(false);playSound('delete');}catch(e){playSound('error');setError((e as Error).message);} };
   const enableNotifications = async () => {
     if (!token) return;
     if (!('Notification' in window) || !('serviceWorker' in navigator)) {
@@ -214,10 +258,12 @@ function App() {
   };
   const logout = async () => { if(token) await api.logout(token).catch(()=>{});clearToken();setToken(null);setUser(null);setItems([]);setMenu(false); };
 
+  if (checkingSession) return <main className="session-check-screen" role="status" aria-live="polite"><div className="session-loader"/><p className="eyebrow">MENYIAPKAN RUANG JADWAL</p><span>Memeriksa sesi akun…</span></main>;
+
   if (!token || !user) return <main className="login-shell"><div className="login-mark">J<span>.</span></div><p className="eyebrow">RUANG UNTUK HARI-HARIMU</p><h1>Atur hari,<br/><em>lebih tenang.</em></h1><p className="muted login-copy">Masuk untuk melihat rencana, menjaga ritme, dan memberi ruang pada hal yang penting.</p><form className="login-form" onSubmit={submitLogin}><label>Username<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required /></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required /></label>{error&&<p className="error">{error}</p>}<button className="primary wide" disabled={busy}>{busy?'Memeriksa…':'Masuk ke Jadwal'} <ArrowRight size={17}/></button></form>{bootstrapOpen&&<form className="login-form bootstrap-form" onSubmit={submitBootstrap}><p className="eyebrow">AKTIVASI PERTAMA</p><label>Kode aktivasi<input value={activationCode} onChange={e=>setActivationCode(e.target.value)} autoComplete="off" required/></label><label>Buat password admin<input type="password" minLength={12} value={bootstrapPassword} onChange={e=>setBootstrapPassword(e.target.value)} autoComplete="new-password" required/></label><button className="primary wide" disabled={busy}>{busy?'Mengaktifkan…':'Aktifkan admin utama'}</button></form>}<button className="text-button bootstrap-toggle" type="button" onClick={()=>{setBootstrapOpen(!bootstrapOpen);setError('');}}>{bootstrapOpen?'Tutup aktivasi':'Aktivasi admin utama pertama kali'}</button><p className="tiny-note">Akun pengguna dibuat dan dikelola oleh admin.</p></main>;
 
   return <div className="app-shell">
-    <header className="topbar"><a className="brand" href="#"><span className="brand-mark">J.</span> jadwal</a><div className="top-actions"><span className="date-top">{weekday.format(today)}, {today.getDate()} {monthName.format(today).split(' ')[0]}</span><button className="avatar" onClick={()=>setMenu(!menu)} aria-label="Menu akun">{user.display_name.slice(0,1).toUpperCase()}</button>{menu&&<div className="account-menu"><strong>{user.display_name}</strong><span>{user.username}</span>{user.role==='admin'&&<button onClick={()=>{setShowAdmin(true);setMenu(false);setError('');}}>Manajemen pengguna</button>}<button onClick={()=>{setPasswordModal(true);setMenu(false);setError('');}}>Ganti password</button><button onClick={logout}><LogOut size={15}/> Keluar</button></div>}</div></header>
+    <header className="topbar"><a className="brand" href="#"><span className="brand-mark">J.</span> jadwal</a><div className="top-actions"><span className="date-top">{weekday.format(today)}, {today.getDate()} {monthName.format(today).split(' ')[0]}</span><button className="avatar" onClick={()=>setMenu(!menu)} aria-label="Menu akun">{user.display_name.slice(0,1).toUpperCase()}</button>{menu&&<div className="account-menu"><strong>{user.display_name}</strong><span>{user.username}</span><button onClick={()=>{const next=!soundEnabled;setSoundEnabled(next);localStorage.setItem('jadwal.sound',next?'on':'off');if(next)playUiSound('success');setMenu(false);}}>{soundEnabled?'Matikan suara':'Aktifkan suara'}</button>{user.role==='admin'&&<button onClick={()=>{setShowAdmin(true);setMenu(false);setError('');}}>Manajemen pengguna</button>}<button onClick={()=>{setPasswordModal(true);setMenu(false);setError('');}}>Ganti password</button><button onClick={logout}><LogOut size={15}/> Keluar</button></div>}</div></header>
     {showAdmin && user.role==='admin' ? <AdminPanel token={token!} onBack={()=>setShowAdmin(false)} /> : <main className="content">
       {activeTab==='home'&&<>
       <section className="welcome"><div><p className="eyebrow">RINGKASAN HARI INI</p><h1>Halo, {user.display_name.split(' ')[0]}<span className="period">.</span></h1><p className="muted">Satu langkah kecil tetap sebuah kemajuan.</p></div><div className="welcome-mark"><Sparkles size={24}/></div></section>
