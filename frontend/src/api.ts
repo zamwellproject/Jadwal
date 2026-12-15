@@ -1,5 +1,6 @@
 export type User = { user_id: string; username: string; display_name: string; role: 'admin' | 'user'; must_change_password?: boolean };
 export type ManagedUser = { user_id:string; username:string; display_name:string; status:string; role:string; created_at:string|null };
+export type Habit = { habit_id:string; title:string; created_at:string; completed_dates:string[] };
 export type Schedule = {
   schedule_id: string; user_id: string; title: string; label: string; date: string;
   start_time: string; duration_min: number; is_completed: boolean;
@@ -27,6 +28,8 @@ export const api = {
   adminResetPassword: (token:string,user_id:string,password:string) => request<{updated:boolean}>({action:'admin.users.resetPassword',token,user_id,password}),
   me: (token: string) => request<{ user: User }>({ action: 'auth.me', token }),
   list: (token: string) => request<{ schedules: Schedule[] }>({ action: 'schedules.list', token }),
+  habitsList: (token:string) => request<{habits:Habit[]}>({action:'habits.list',token}),
+  habitsSave: (token:string,habits:Array<{habit_id?:string;title:string;completed_dates:string[]}>) => request<{habits:Habit[]}>({action:'habits.save',token,habits}),
   create: (token: string, schedule: Omit<Schedule, 'schedule_id' | 'user_id' | 'is_completed'>) => request<{ schedule: Schedule }>({ action: 'schedules.create', token, schedule }),
   update: (token: string, schedule_id: string, schedule: Partial<Schedule>) => request<{ schedule: Schedule }>({ action: 'schedules.update', token, schedule_id, schedule }),
   complete: (token: string, schedule_id: string, is_completed: boolean) => request<{ schedule: Schedule }>({ action: 'schedules.complete', token, schedule_id, is_completed }),
