@@ -443,3 +443,25 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .agenda-filters label{min-width:125px}
 @media(max-width:760px){.stats-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.agenda-filters label{flex:1 1 calc(50% - 6px);min-width:0}.agenda-filters select{max-width:100%}}
+
+/* Monthly analytics and completed history */
+.analytics-panels{grid-template-columns:1.15fr .85fr}
+.monthly-chart{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:end;height:142px;padding-top:18px}
+.monthly-chart-week{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:end;gap:5px;min-width:0}
+.monthly-chart-track{height:88px;width:min(100%,34px);background:#f0f0ee;display:flex;flex-direction:column;justify-content:end;position:relative;overflow:hidden}
+.monthly-chart-bar{position:absolute;bottom:0;left:0;width:100%;background:#c9c9c3;transition:height .35s ease}
+.monthly-chart-track i{position:absolute;bottom:0;left:0;width:100%;background:#333;transition:height .35s ease}
+.monthly-chart-week strong{font:500 10px 'DM Mono',monospace}
+.monthly-chart-week small,.monthly-chart-week em{font-size:9px;color:var(--muted);font-style:normal;white-space:nowrap}
+.monthly-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.monthly-summary div{display:flex;flex-direction:column;gap:5px}
+.monthly-summary span{font-size:9px;color:var(--muted)}
+.monthly-summary strong{font:500 17px 'DM Mono',monospace}
+.completed-history{display:grid;margin-top:13px}
+.history-item{display:flex;align-items:center;gap:10px;width:100%;padding:11px 0;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;color:inherit;cursor:pointer}
+.history-check{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:#edf2eb;color:#627b61;flex-shrink:0}
+.history-copy{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.history-copy strong{font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.history-copy small{font-size:9px;color:var(--muted);text-transform:capitalize}
+.history-item>svg{color:var(--muted);flex-shrink:0}
+@media(max-width:760px){.analytics-panels{grid-template-columns:1fr}}
