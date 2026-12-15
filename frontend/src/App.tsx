@@ -33,7 +33,6 @@ function App() {
   const [activeTab, setActiveTab] = useState<'home'|'calendar'|'agenda'|'habits'|'profile'>('home');
   const [habits, setHabits] = useState<Habit[]>([]);
   const [habitTitle, setHabitTitle] = useState('');
-  const [habitsLoadedFor, setHabitsLoadedFor] = useState('');
   const [draft, setDraft] = useState<Draft>(blankDraft(iso(today)));
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
