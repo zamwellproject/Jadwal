@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, LogOut, Plus, Sparkles, Trash2, X, Home, ListTodo, UserRound, Flame } from 'lucide-react';
-import { api, clearToken, getToken, saveToken, type Schedule, type User } from './api';
+import { api, clearToken, getToken, saveToken, type Habit, type Schedule, type User } from './api';
 import AdminPanel from './AdminPanel';
 import { getJadwalPushToken } from './firebase';
 
@@ -16,7 +16,6 @@ const templates = [
   { title: 'Olahraga', label: 'Pribadi', start_time: '17:00', duration_min: 45 },
   { title: 'Baca buku', label: 'Belajar', start_time: '20:00', duration_min: 30 }
 ];
-type Habit = { id: string; title: string; createdAt: string; completedDates: string[] };
 type Draft = { title: string; label: string; date: string; start_time: string; duration_min: number; repeat_rule: Schedule['repeat_rule']; reminder_offset: string; priority: Schedule['priority'] };
 const blankDraft = (date: string): Draft => ({ title: '', label: 'Pribadi', date, start_time: '09:00', duration_min: 30, repeat_rule: 'once', reminder_offset: '5', priority: 'medium' });
 function ProgressRing({ value, label, detail }: { value: number; label: string; detail: string }) {
@@ -55,16 +54,22 @@ function App() {
   const [confirmPassword, setConfirmPassword] = useState('');
 
   useEffect(() => {
-    if (!user?.username) return;
-    const key = 'jadwal.habits.' + user.username;
-    try { const saved = JSON.parse(localStorage.getItem(key) || '[]'); setHabits(Array.isArray(saved) ? saved : []); }
-    catch { setHabits([]); }
-    setHabitsLoadedFor(user.username);
-  }, [user?.username]);
-  useEffect(() => {
-    if (!user?.username || habitsLoadedFor !== user.username) return;
-    localStorage.setItem('jadwal.habits.' + user.username, JSON.stringify(habits));
-  }, [habits, user?.username, habitsLoadedFor]);
+    if (!token || !user?.username || user.must_change_password) { setHabits([]); return; }
+    let cancelled = false;
+    api.habitsList(token).then(data => {
+      if (!cancelled) setHabits(data.habits.map(h => ({id:h.habit_id,title:h.title,createdAt:h.created_at,completedDates:h.completed_dates})));
+    }).catch(e => { if (!cancelled) setError('Gagal memuat kebiasaan: '+e.message); });
+    return () => { cancelled = true; };
+  }, [token, user?.username, user?.must_change_password]);
+
+  const persistHabits = async (next:Habit[]) => {
+    if (!token) return;
+    setHabits(next);
+    try {
+      const saved = await api.habitsSave(token,next.map(h=>({habit_id:h.id,title:h.title,completed_dates:h.completedDates})));
+      setHabits(saved.habits.map(h=>({id:h.habit_id,title:h.title,createdAt:h.created_at,completedDates:h.completed_dates})));
+    } catch(e) { setError('Kebiasaan belum tersimpan ke server: '+(e as Error).message); }
+  };
 
   const refresh = async (activeToken: string) => {
     const me = await api.me(activeToken);
@@ -237,12 +242,12 @@ function App() {
       {activeTab==='habits'&&<section className="habits-page">
         <div className="habits-intro"><div><p className="eyebrow">LANGKAH KECIL SETIAP HARI</p><h1>Bangun kebiasaan<span className="period">.</span></h1><p className="muted">Konsistensi tumbuh dari hal sederhana yang diulang.</p></div><div className="habits-mark"><Flame size={25}/></div></div>
         <div className="habit-summary"><div><span className="eyebrow">KEBIASAAN AKTIF</span><strong>{habits.length}</strong></div><div><span className="eyebrow">SELESAI HARI INI</span><strong>{habits.filter(h=>h.completedDates.includes(iso(today))).length}/{habits.length}</strong></div><div><span className="eyebrow">7 HARI TERAKHIR</span><strong>{habits.reduce((n,h)=>n+h.completedDates.filter(d=>d>=iso(new Date(today.getFullYear(),today.getMonth(),today.getDate()-6))&&d<=iso(today)).length,0)}</strong></div></div>
-        <form className="habit-create" onSubmit={e=>{e.preventDefault();const title=habitTitle.trim();if(!title)return;setHabits(prev=>[{id:Date.now().toString(),title,createdAt:iso(today),completedDates:[]},...prev]);setHabitTitle('');}}>
+        <form className="habit-create" onSubmit={e=>{e.preventDefault();const title=habitTitle.trim();if(!title)return;void persistHabits([{id:crypto.randomUUID(),title,createdAt:iso(today),completedDates:[]},...habits]);setHabitTitle('');}}>
           <label htmlFor="habit-title">Kebiasaan baru</label><div><input id="habit-title" value={habitTitle} onChange={e=>setHabitTitle(e.target.value)} placeholder="Contoh: Membaca 10 menit" maxLength={70} required/><button className="primary" type="submit"><Plus size={17}/> Tambah</button></div>
         </form>
         <div className="habit-list-heading"><div><p className="eyebrow">RUTINITAS SAYA</p><h2>Daftar kebiasaan</h2></div><span>{fullDate(iso(today))}</span></div>
-        {habits.length===0?<div className="habit-empty"><Flame size={27}/><strong>Mulai dari satu kebiasaan.</strong><span>Tambahkan rutinitas kecil yang ingin kamu jaga setiap hari.</span></div>:<div className="habit-list">{habits.map(habit=>{const done=habit.completedDates.includes(iso(today));let streak=0;for(let offset=0;offset<365;offset++){const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()-offset);if(habit.completedDates.includes(iso(d)))streak++;else break;}return <article className={'habit-card '+(done?'habit-done':'')} key={habit.id}><button className="habit-check" type="button" onClick={()=>setHabits(prev=>prev.map(h=>h.id===habit.id?{...h,completedDates:done?h.completedDates.filter(d=>d!==iso(today)):[...h.completedDates,iso(today)]}:h))} aria-label={done?'Batalkan penyelesaian':'Tandai kebiasaan selesai'}>{done&&<Check size={17}/>}</button><div className="habit-card-main"><strong>{habit.title}</strong><span>{done?'Selesai hari ini':'Belum dilakukan hari ini'} · {streak} hari beruntun</span><div className="habit-week">{Array.from({length:7},(_,i)=>{const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()-(6-i));const key=iso(d);return <i key={key} className={habit.completedDates.includes(key)?'filled':''} title={fullDate(key)}/>})}</div></div><button className="habit-delete" type="button" onClick={()=>{if(confirm('Hapus kebiasaan ini?'))setHabits(prev=>prev.filter(h=>h.id!==habit.id));}} aria-label="Hapus kebiasaan"><Trash2 size={16}/></button></article>})}</div>}
-        <p className="habit-note">Data kebiasaan tersimpan pada browser dan perangkat ini.</p>
+        {habits.length===0?<div className="habit-empty"><Flame size={27}/><strong>Mulai dari satu kebiasaan.</strong><span>Tambahkan rutinitas kecil yang ingin kamu jaga setiap hari.</span></div>:<div className="habit-list">{habits.map(habit=>{const done=habit.completedDates.includes(iso(today));let streak=0;for(let offset=0;offset<365;offset++){const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()-offset);if(habit.completedDates.includes(iso(d)))streak++;else break;}return <article className={'habit-card '+(done?'habit-done':'')} key={habit.id}><button className="habit-check" type="button" onClick={()=>void persistHabits(habits.map(h=>h.id===habit.id?{...h,completedDates:done?h.completedDates.filter(d=>d!==iso(today)):[...h.completedDates,iso(today)]}:h))} aria-label={done?'Batalkan penyelesaian':'Tandai kebiasaan selesai'}>{done&&<Check size={17}/>}</button><div className="habit-card-main"><strong>{habit.title}</strong><span>{done?'Selesai hari ini':'Belum dilakukan hari ini'} · {streak} hari beruntun</span><div className="habit-week">{Array.from({length:7},(_,i)=>{const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()-(6-i));const key=iso(d);return <i key={key} className={habit.completedDates.includes(key)?'filled':''} title={fullDate(key)}/>})}</div></div><button className="habit-delete" type="button" onClick={()=>{if(confirm('Hapus kebiasaan ini?'))void persistHabits(habits.filter(h=>h.id!==habit.id));}} aria-label="Hapus kebiasaan"><Trash2 size={16}/></button></article>})}</div>}
+        <p className="habit-note">Data kebiasaan tersinkronisasi melalui akunmu ke server Jadwal.</p>
       </section>}
       {activeTab==='profile'&&<section className="profile-page"><div className="profile-hero"><div className="profile-avatar">{user.display_name.slice(0,1).toUpperCase()}</div><p className="eyebrow">AKUN SAYA</p><h1>{user.display_name}</h1><p className="muted">@{user.username}</p><span className="profile-role">{user.role==='admin'?'Administrator':'Pengguna'}</span></div><div className="profile-menu"><button onClick={()=>{setPasswordModal(true);setError('');}}><span><strong>Keamanan akun</strong><small>Ubah password akun</small></span><ArrowRight size={17}/></button>{user.role==='admin'&&<button onClick={()=>setShowAdmin(true)}><span><strong>Manajemen pengguna</strong><small>Kelola akun dan akses pengguna</small></span><ArrowRight size={17}/></button>}<button onClick={()=>setError('Untuk bantuan akun, hubungi admin aplikasi.')}><span><strong>Pusat bantuan</strong><small>Informasi bantuan aplikasi</small></span><CircleHelp size={17}/></button><button className="profile-logout" onClick={logout}><span><strong>Keluar</strong><small>Akhiri sesi akun ini</small></span><LogOut size={17}/></button></div></section>}
       <footer className="footer"><span>JADWAL / RUANG UNTUK YANG PENTING</span><button onClick={()=>setError('Untuk bantuan akun, hubungi admin aplikasi.')}><CircleHelp size={14}/> Bantuan</button></footer>
