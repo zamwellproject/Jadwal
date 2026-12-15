@@ -705,3 +705,68 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 
 .week-strip button.drop-target,.month-grid button.drop-target{background:rgba(128,128,128,.16);outline:1px dashed #9b9b91;outline-offset:1px;border-radius:11px}
 :root[data-theme="dark"] .week-strip button.drop-target,:root[data-theme="dark"] .month-grid button.drop-target{background:#3a3b33;outline-color:#c2c2b5}
+
+
+/* Stage 4A — interaction polish, accessibility and mobile comfort */
+:root{
+  --motion-fast:160ms;
+  --motion-ui:220ms;
+  --focus-ring:0 0 0 3px rgba(137,132,118,.2);
+}
+:root[data-theme="dark"]{--focus-ring:0 0 0 3px rgba(220,218,205,.2)}
+button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:2px solid #918a7b;outline-offset:3px;box-shadow:var(--focus-ring)
+}
+:root[data-theme="dark"] button:focus-visible,
+:root[data-theme="dark"] a:focus-visible,
+:root[data-theme="dark"] input:focus-visible,
+:root[data-theme="dark"] select:focus-visible,
+:root[data-theme="dark"] textarea:focus-visible{outline-color:#c9c6b8}
+.primary,.secondary,.today-button,.tabs button,.bottom-nav button,.icon-button,.check-button,.more-button,.date-nav button,.week-strip button,.month-grid button{
+  transition:background-color var(--motion-fast) ease,border-color var(--motion-fast) ease,color var(--motion-fast) ease,transform var(--motion-fast) ease,box-shadow var(--motion-fast) ease
+}
+.primary:active,.secondary:active,.today-button:active,.icon-button:active,.more-button:active,.bottom-nav button:active{transform:scale(.96)}
+.tabs{padding:4px;border:1px solid var(--line);border-radius:13px;background:var(--surface-soft,rgba(128,128,128,.045))}
+.tabs button{min-height:36px;border-radius:9px;padding:8px 14px}
+.tabs button.active{box-shadow:0 1px 4px rgba(20,20,18,.08)}
+:root[data-theme="dark"] .tabs button.active{background:#3a3b34;color:var(--ink);box-shadow:0 1px 5px rgba(0,0,0,.22)}
+.agenda-search:focus-within,.agenda-filters select:focus,.editor input:focus,.editor select:focus,.editor textarea:focus{
+  border-color:#969082;box-shadow:var(--focus-ring)
+}
+.stat-card,.stats-panel,.ring-card,.habit-card,.focus-launch-card,.calendar-focus,.detail-sheet,.editor{
+  transition:background-color var(--motion-ui) ease,border-color var(--motion-ui) ease,box-shadow var(--motion-ui) ease
+}
+.bottom-nav{
+  padding:6px 8px max(6px,env(safe-area-inset-bottom));
+  backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)
+}
+.bottom-nav button{min-height:48px;min-width:0;border-radius:12px;padding:7px 3px}
+.bottom-nav button.active{background:rgba(128,128,128,.11)}
+:root[data-theme="dark"] .bottom-nav button.active{background:rgba(235,235,225,.1)}
+.detail-backdrop{padding:12px 12px max(12px,env(safe-area-inset-bottom))}
+.detail-sheet{max-height:min(88vh,760px);max-height:min(88dvh,760px);padding-bottom:max(24px,env(safe-area-inset-bottom))}
+.editor{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+.agenda-item{min-height:68px}
+.check-button{width:26px;height:26px}
+.drag-handle,.more-button,.icon-button{min-width:36px;min-height:36px}
+.empty-state{padding:30px 18px}
+@media(hover:hover) and (pointer:fine){
+  .stat-card:hover,.stats-panel:hover,.habit-card:hover,.focus-launch-card:hover{
+    transform:translateY(-2px);box-shadow:var(--shadow-soft)
+  }
+  .week-strip button:hover,.month-grid button:hover{background:var(--surface-soft,#efefeb)}
+}
+@media(max-width:640px){
+  .content{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+  .habits-page,.focus-page,.profile-page{padding-bottom:calc(105px + env(safe-area-inset-bottom))}
+  .bottom-nav{bottom:calc(8px + env(safe-area-inset-bottom));width:calc(100% - 20px);border-radius:18px}
+  .bottom-nav button{min-height:50px;font-size:9px}
+  .tabs{width:100%;justify-content:space-between}
+  .tabs button{flex:1;padding-inline:8px}
+  .detail-sheet{border-radius:24px 24px 18px 18px}
+  .editor{width:calc(100% - 20px);border-radius:22px}
+}
+@media(prefers-reduced-motion:reduce){
+  .primary,.secondary,.today-button,.tabs button,.bottom-nav button,.icon-button,.check-button,.more-button,.date-nav button,.week-strip button,.month-grid button,.stat-card,.stats-panel,.ring-card,.habit-card,.focus-launch-card,.calendar-focus,.detail-sheet,.editor{transition:none!important}
+}
