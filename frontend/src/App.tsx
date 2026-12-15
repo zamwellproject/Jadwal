@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, LogOut, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { api, clearToken, getToken, saveToken, type Schedule, type User } from './api';
 import AdminPanel from './AdminPanel';
+import { getJadwalPushToken } from './firebase';
 
 const today = new Date();
 const iso = (d: Date) => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
@@ -81,22 +82,33 @@ function App() {
   const toggle = async (item: Schedule) => { if(!token)return; try{await api.complete(token,item.schedule_id,!item.is_completed);setItems(prev=>prev.map(x=>x.schedule_id===item.schedule_id?{...x,is_completed:!x.is_completed}:x));}catch(e){setError((e as Error).message);} };
   const remove = async () => { if(!token||!editing)return; if(!confirm('Hapus jadwal ini?'))return;try{await api.remove(token,editing.schedule_id);setItems(prev=>prev.filter(x=>x.schedule_id!==editing.schedule_id));setModal(false);}catch(e){setError((e as Error).message);} };
   const enableNotifications = async () => {
-    if (!('Notification' in window)) {
-      setNotificationMessage('Browser ini belum mendukung notifikasi.');
+    if (!token) return;
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+      setNotificationMessage('Notifikasi web tidak tersedia di browser ini. Di iPad, tambahkan Jadwal ke Layar Utama lalu buka dari ikonnya.');
       return;
     }
-    const permission = await Notification.requestPermission();
-    if (permission === 'granted') {
+    try {
+      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      if (permission !== 'granted') {
+        localStorage.setItem('jadwal.notifications', 'disabled');
+        setNotificationsEnabled(false);
+        setNotificationMessage('Izin notifikasi belum diberikan. Periksa pengaturan notifikasi perangkat.');
+        return;
+      }
+      const registration = await navigator.serviceWorker.ready;
+      const fcmToken = await getJadwalPushToken(registration);
+      if (!fcmToken) throw new Error('Firebase tidak menghasilkan token perangkat. Periksa konfigurasi Web Push.');
+      await api.registerPush(token, fcmToken, navigator.userAgent.slice(0, 180));
       localStorage.setItem('jadwal.notifications', 'enabled');
+      localStorage.setItem('jadwal.pushRegistered', 'yes');
       setNotificationsEnabled(true);
-      setNotificationMessage('Izin berhasil. Notifikasi uji dikirim ke perangkat ini.');
-      new Notification('Notifikasi Jadwal aktif', {
-        body: 'Tes berhasil. Pengingat jadwal akan muncul saat waktunya tiba.'
+      setNotificationMessage('Perangkat berhasil didaftarkan. Notifikasi latar belakang akan aktif setelah backend pengiriman disiapkan.');
+      await registration.showNotification('Jadwal terhubung', {
+        body: 'Perangkat ini berhasil didaftarkan untuk menerima pengingat.',
+        tag: 'jadwal-device-registered'
       });
-    } else {
-      localStorage.setItem('jadwal.notifications', 'disabled');
-      setNotificationsEnabled(false);
-      setNotificationMessage('Izin notifikasi belum diberikan. Kamu bisa mengaktifkannya dari pengaturan browser.');
+    } catch (e) {
+      setNotificationMessage((e as Error).message || 'Pendaftaran notifikasi gagal. Coba lagi.');
     }
   };
 
