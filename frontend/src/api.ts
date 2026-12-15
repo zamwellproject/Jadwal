@@ -3,7 +3,7 @@ export type ManagedUser = { user_id:string; username:string; display_name:string
 export type Schedule = {
   schedule_id: string; user_id: string; title: string; label: string; date: string;
   start_time: string; duration_min: number; is_completed: boolean;
-  repeat_rule: 'once' | 'daily' | 'weekly' | 'monthly'; reminder_offset: string;
+  repeat_rule: 'once' | 'daily' | 'weekly' | 'monthly'; reminder_offset: string; priority: 'low' | 'medium' | 'high';
 };
 const API_URL = import.meta.env.VITE_API_URL as string | undefined;
 const TOKEN_KEY = 'jadwal.session';
