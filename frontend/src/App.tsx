@@ -371,13 +371,14 @@ function App() {
       if (draggedItem && targetDate) void moveScheduleToDate(draggedItem, targetDate);
       else { setDraggingScheduleId(null); setDropTargetDate(null); }
     };
+    const handlePointerCancel = () => { setDraggingScheduleId(null); setDropTargetDate(null); };
     document.addEventListener('pointermove', handlePointerMove, { passive: true });
     document.addEventListener('pointerup', handlePointerUp);
-    document.addEventListener('pointercancel', handlePointerUp);
+    document.addEventListener('pointercancel', handlePointerCancel);
     return () => {
       document.removeEventListener('pointermove', handlePointerMove);
       document.removeEventListener('pointerup', handlePointerUp);
-      document.removeEventListener('pointercancel', handlePointerUp);
+      document.removeEventListener('pointercancel', handlePointerCancel);
     };
   }, [draggingScheduleId, items]);
   const toggle = async (item: Schedule) => {
