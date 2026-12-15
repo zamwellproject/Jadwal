@@ -812,3 +812,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .check-button{transition:background-color .12s ease,border-color .12s ease,color .12s ease,transform .12s ease}
 .check-button:active{transform:scale(.9)}
 .drag-handle{touch-action:none;-webkit-touch-callout:none}
+
+
+/* Immediate, accessible checkbox response on touch and pointer devices */
+.check-button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:none;cursor:pointer;flex-shrink:0}
+.check-button:active{transform:scale(.94)}
