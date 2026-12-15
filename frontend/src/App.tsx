@@ -10,6 +10,23 @@ const dateFromISO = (s: string) => new Date(s + 'T12:00:00');
 const weekday = new Intl.DateTimeFormat('id-ID', { weekday: 'long' });
 const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' });
 const fullDate = (value: string) => new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(dateFromISO(value));
+type ActivityStatus = 'not_started' | 'in_progress' | 'completed' | 'missed';
+const activityStatus = (item: Schedule, now: Date): ActivityStatus => {
+  if (item.is_completed) return 'completed';
+  const [year, month, day] = item.date.split('-').map(Number);
+  const [hour, minute] = item.start_time.split(':').map(Number);
+  const start = new Date(year, month - 1, day, hour || 0, minute || 0);
+  const end = new Date(start.getTime() + Math.max(1, Number(item.duration_min) || 1) * 60000);
+  if (now.getTime() < start.getTime()) return 'not_started';
+  if (now.getTime() < end.getTime()) return 'in_progress';
+  return 'missed';
+};
+const activityStatusLabel: Record<ActivityStatus, string> = {
+  not_started: 'Belum dimulai',
+  in_progress: 'Sedang berlangsung',
+  completed: 'Selesai',
+  missed: 'Terlewat'
+};
 const shortDate = (value: string) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(dateFromISO(value));
 const templates = [
   { title: 'Fokus kerja', label: 'Produktif', start_time: '09:00', duration_min: 60 },
@@ -86,6 +103,7 @@ function ProgressRing({ value, label, detail }: { value: number; label: string; 
 }
 function App() {
   const [token, setToken] = useState(getToken());
+  const [clock, setClock] = useState(() => new Date());
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(() => Boolean(getToken()));
   const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('jadwal.sound') !== 'off');
@@ -118,6 +136,7 @@ function App() {
   const [notificationMessage, setNotificationMessage] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -130,6 +149,11 @@ function App() {
     }).catch(e => { if (!cancelled) setError('Gagal memuat kebiasaan: '+e.message); });
     return () => { cancelled = true; };
   }, [token, user?.username, user?.must_change_password]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!focusRunning) return;
@@ -183,7 +207,11 @@ function App() {
   const weekDates = Array.from({length:7},(_,i)=>{const d=new Date(weekStart);d.setDate(d.getDate()+i);return iso(d);});
   const baseVisibleItems = view === 'day' ? dayItems : view === 'week' ? items.filter(x=>weekDates.includes(x.date)).sort((a,b)=>(a.date+a.start_time).localeCompare(b.date+b.start_time)) : items.filter(x=>x.date.slice(0,7)===selected.slice(0,7)).sort((a,b)=>(a.date+a.start_time).localeCompare(b.date+b.start_time));
   const categoryOptions = Array.from(new Set(items.map(item => item.label.trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'id'));
-  const visibleItems = baseVisibleItems.filter(item => (categoryFilter === 'all' || item.label === categoryFilter) && (priorityFilter === 'all' || (item.priority || 'medium') === priorityFilter));
+  const visibleItems = baseVisibleItems.filter(item =>
+    (categoryFilter === 'all' || item.label === categoryFilter) &&
+    (priorityFilter === 'all' || (item.priority || 'medium') === priorityFilter) &&
+    (statusFilter === 'all' || activityStatus(item, clock) === statusFilter)
+  );
   const visibleGroups = view === 'day' ? [] : Array.from(new Set(visibleItems.map(item => item.date))).sort().map(date => ({ date, items: visibleItems.filter(item => item.date === date) }));
   const monthFirst = new Date(dateFromISO(selected).getFullYear(), dateFromISO(selected).getMonth(), 1);
   const monthOffset = (monthFirst.getDay() + 6) % 7;
@@ -192,10 +220,14 @@ function App() {
   const completed = dayItems.filter(x=>x.is_completed).length;
   const totalMinutes = dayItems.reduce((n,x)=>n+x.duration_min,0);
   const doneMinutes = dayItems.filter(x=>x.is_completed).reduce((n,x)=>n+x.duration_min,0);
-  const todayKey = iso(today);
+  const todayKey = iso(clock);
   const todayItems = items.filter(item => item.date === todayKey);
-  const todayDone = todayItems.filter(item => item.is_completed).length;
-  const todayPending = todayItems.length - todayDone;
+  const todayStatusCounts = todayItems.reduce((counts, item) => {
+    counts[activityStatus(item, clock)] += 1;
+    return counts;
+  }, { not_started: 0, in_progress: 0, completed: 0, missed: 0 } as Record<ActivityStatus, number>);
+  const todayDone = todayStatusCounts.completed;
+  const todayPending = todayStatusCounts.not_started;
   const statsWeekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   statsWeekStart.setDate(statsWeekStart.getDate() - ((statsWeekStart.getDay() + 6) % 7));
   const statsWeekDates = Array.from({ length: 7 }, (_, index) => {
