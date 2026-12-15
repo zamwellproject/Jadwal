@@ -5,3 +5,17 @@
 
 .admin-content{padding-top:34px}.admin-content>.secondary{display:inline-flex;align-items:center;gap:8px;margin-bottom:25px}.admin-create-form{width:100%;max-width:560px;padding:0;background:transparent;box-shadow:none;max-height:none;overflow:visible}.admin-create-form .primary{width:max-content}.success-note{padding:12px 14px;background:#e7eee5;color:#36513a;font-size:12px;line-height:1.5}.admin-user-list{border-top:1px solid var(--line)}.admin-user{grid-template-columns:32px minmax(0,1fr) auto}.admin-user-icon{width:30px;height:30px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;color:#8b806d}.admin-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.admin-actions button,.admin-content .secondary{display:inline-flex;align-items:center;gap:6px;font-size:10px;padding:8px 10px}.bootstrap-form{margin-top:22px;padding:18px;border:1px solid var(--line);background:#eeeee9}.bootstrap-toggle{margin:20px auto 0;text-decoration:underline;text-underline-offset:3px}.bootstrap-form .eyebrow{margin:0 0 12px}.admin-content .welcome{margin-top:25px}
 @media(max-width:640px){.admin-user{grid-template-columns:28px minmax(0,1fr)}.admin-actions{grid-column:2;justify-content:flex-start}.admin-actions button{font-size:9px;padding:7px 8px}.admin-content{padding-top:24px}}
+
+/* Stage 1 — quiet monochrome controls */
+:root{--paper:#f7f7f7;--ink:#171717;--muted:#777;--line:#e5e5e5;--accent:#777}
+.login-mark,.brand-mark,.login-shell h1 em{font-family:'DM Sans',sans-serif;font-style:normal;font-weight:700}
+.welcome-mark{color:#555}
+.planner-actions{display:flex;align-items:center;gap:9px}
+.notification-button{height:42px;padding:0 13px;border:1px solid var(--line);background:transparent;color:#555;font-size:11px;transition:background .2s,border-color .2s}
+.notification-button:hover,.notification-button.is-enabled{background:#ededed;border-color:#d6d6d6;color:#171717}
+.notification-note{padding:10px 12px;background:#eee;color:#555;font-size:11px;line-height:1.5}
+.priority-tag{display:inline-block;width:max-content;font-size:9px;letter-spacing:.02em;color:#777}
+.priority-high{color:#171717;font-weight:700}
+.priority-low{color:#999}
+.agenda-main{gap:5px}
+@media(max-width:640px){.planner-actions{gap:6px}.notification-button{height:40px;padding:0 9px;font-size:10px}.planner-head{align-items:center}}
