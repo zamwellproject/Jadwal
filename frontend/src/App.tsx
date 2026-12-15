@@ -20,11 +20,13 @@ type Draft = { title: string; label: string; date: string; start_time: string; d
 const blankDraft = (date: string): Draft => ({ title: '', label: 'Pribadi', date, start_time: '09:00', duration_min: 30, repeat_rule: 'once', reminder_offset: '5', priority: 'medium' });
 
 type UiSound = 'success' | 'error' | 'loading' | 'complete' | 'delete' | 'tap';
+let sharedUiAudioContext: AudioContext | null = null;
 function playUiSound(kind: UiSound) {
   try {
     const AudioContextClass = window.AudioContext;
     if (!AudioContextClass) return;
-    const context = new AudioContextClass();
+    const context = sharedUiAudioContext || (sharedUiAudioContext = new AudioContextClass());
+    void context.resume();
     const patterns: Record<UiSound, number[]> = {
       success: [523.25, 659.25, 783.99],
       error: [330, 246.94],
@@ -48,7 +50,6 @@ function playUiSound(kind: UiSound) {
       oscillator.start(start);
       oscillator.stop(start + (kind === 'loading' ? 0.13 : 0.18));
     });
-    window.setTimeout(() => { void context.close(); }, 650);
   } catch { /* Audio tidak didukung atau diblokir browser. */ }
 }
 
