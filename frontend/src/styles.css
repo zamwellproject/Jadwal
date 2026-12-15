@@ -512,3 +512,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .theme-toggle{display:flex;align-items:center;gap:8px}
 .app-shell,:root,:root *{transition:background-color .22s ease,border-color .22s ease,color .18s ease}
 @media(prefers-reduced-motion:reduce){.app-shell,:root,:root *{transition:none}}
+
+
+/* Stage 3C — agenda export actions */
+.agenda-export{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0 4px;color:var(--muted);font-size:10px}
+.agenda-export>div{display:flex;gap:8px;flex-wrap:wrap}
+.agenda-export button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);color:var(--ink);font-size:10px;font-weight:600;transition:background .2s,border-color .2s,transform .2s}
+.agenda-export button:hover:not(:disabled){background:var(--surface-soft,#f0f0ed);border-color:#bdbdb5;transform:translateY(-1px)}
+.agenda-export button:disabled{opacity:.4;cursor:not-allowed}
+:root[data-theme="dark"] .agenda-export button{background:#22231f;border-color:var(--line);color:var(--ink)}
+:root[data-theme="dark"] .agenda-export button:hover:not(:disabled){background:#30312b}
+@media(max-width:480px){.agenda-export{align-items:flex-start;flex-direction:column;gap:9px}.agenda-export>div{width:100%}.agenda-export button{flex:1;padding:0 8px;font-size:9px}}
