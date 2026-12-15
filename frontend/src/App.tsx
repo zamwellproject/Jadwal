@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, LogOut, Plus, Sparkles, Trash2, X, Home, ListTodo, UserRound, Flame } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, LogOut, Plus, Sparkles, Trash2, X, Home, ListTodo, UserRound, Flame, Timer, Play, Pause, RotateCcw, Target } from 'lucide-react';
 import { api, clearToken, getToken, saveToken, type Habit, type Schedule, type User } from './api';
 import AdminPanel from './AdminPanel';
 import { getJadwalPushToken } from './firebase';
@@ -30,9 +30,14 @@ function App() {
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<Schedule | null>(null);
   const [detailItem, setDetailItem] = useState<Schedule | null>(null);
-  const [activeTab, setActiveTab] = useState<'home'|'calendar'|'agenda'|'habits'|'profile'>('home');
+  const [activeTab, setActiveTab] = useState<'home'|'calendar'|'agenda'|'habits'|'profile'|'focus'>('home');
   const [habits, setHabits] = useState<Habit[]>([]);
   const [habitTitle, setHabitTitle] = useState('');
+  const [focusDuration, setFocusDuration] = useState(25);
+  const [focusSeconds, setFocusSeconds] = useState(25 * 60);
+  const [focusRunning, setFocusRunning] = useState(false);
+  const [focusFinished, setFocusFinished] = useState(false);
+  const [focusScheduleId, setFocusScheduleId] = useState('');
   const [draft, setDraft] = useState<Draft>(blankDraft(iso(today)));
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -60,6 +65,17 @@ function App() {
     }).catch(e => { if (!cancelled) setError('Gagal memuat kebiasaan: '+e.message); });
     return () => { cancelled = true; };
   }, [token, user?.username, user?.must_change_password]);
+
+  useEffect(() => {
+    if (!focusRunning) return;
+    const timer = window.setInterval(() => {
+      setFocusSeconds(current => {
+        if (current <= 1) { setFocusRunning(false); setFocusFinished(true); return 0; }
+        return current - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [focusRunning]);
 
   const persistHabits = async (next:Habit[]) => {
     if (!token) return;
@@ -226,7 +242,23 @@ function App() {
           </article>
         </div>
       </section>
+      <button className="focus-launch-card" onClick={()=>{setActiveTab('focus');setFocusRunning(false);}}><span className="focus-launch-icon"><Target size={21}/></span><span><small>RUANG KONSENTRASI</small><strong>Mulai sesi fokus</strong><em>Luangkan waktu untuk satu hal penting.</em></span><ArrowRight size={18}/></button>
       </>}
+      {activeTab==='focus'&&<section className="focus-page">
+        <button className="focus-back" onClick={()=>{setFocusRunning(false);setActiveTab('home');}}><ArrowLeft size={16}/> Kembali ke beranda</button>
+        <div className="focus-intro"><p className="eyebrow">RUANG KONSENTRASI</p><h1>Hadir untuk<br/><em>satu hal.</em></h1><p className="muted">Singkirkan sejenak hal lain. Fokus pada langkah yang sedang kamu kerjakan.</p></div>
+        <div className="focus-settings"><label htmlFor="focus-task">Fokus pada agenda</label><select id="focus-task" value={focusScheduleId} disabled={focusRunning} onChange={e=>setFocusScheduleId(e.target.value)}><option value="">Sesi fokus bebas</option>{items.filter(item=>!item.is_completed).sort((a,b)=>(a.date+a.start_time).localeCompare(b.date+b.start_time)).map(item=><option key={item.schedule_id} value={item.schedule_id}>{item.title} · {shortDate(item.date)}</option>)}</select>
+          <span className="field-hint">DURASI SESI</span><div className="focus-presets">{[15,25,45,60].map(minutes=><button type="button" key={minutes} className={focusDuration===minutes?'selected':''} disabled={focusRunning} onClick={()=>{setFocusDuration(minutes);setFocusSeconds(minutes*60);setFocusFinished(false);}}>{minutes} menit</button>)}</div>
+        </div>
+        <div className="focus-timer-card"><div className="focus-timer-ring" style={{'--focus-progress':`${(1-focusSeconds/(focusDuration*60))*100}%`} as React.CSSProperties}><div><strong>{String(Math.floor(focusSeconds/60)).padStart(2,'0')}:{String(focusSeconds%60).padStart(2,'0')}</strong><span>{focusFinished?'SESI SELESAI':focusRunning?'SEDANG FOKUS':'SIAP MEMULAI'}</span></div></div>
+          <p className="focus-task-name">{items.find(item=>item.schedule_id===focusScheduleId)?.title||'Waktu untuk dirimu dan prioritasmu'}</p>
+          {focusFinished&&<p className="focus-finished-note"><Check size={16}/> Sesi fokus selesai. Bagus, satu langkah sudah kamu jalani.</p>}
+          <div className="focus-controls">{focusRunning?<button className="primary" onClick={()=>setFocusRunning(false)}><Pause size={17}/> Jeda</button>:<button className="primary" onClick={()=>{if(focusSeconds===0){setFocusSeconds(focusDuration*60);setFocusFinished(false);}setFocusRunning(true);}}><Play size={17}/> {focusSeconds===0?'Mulai lagi':'Mulai fokus'}</button>}<button className="secondary" onClick={()=>{setFocusRunning(false);setFocusSeconds(focusDuration*60);setFocusFinished(false);}}><RotateCcw size={16}/> Atur ulang</button></div>
+          {focusFinished&&focusScheduleId&&<button className="focus-complete-task" onClick={async()=>{const item=items.find(x=>x.schedule_id===focusScheduleId);if(item&&token){try{await api.complete(token,item.schedule_id,true);setItems(prev=>prev.map(x=>x.schedule_id===item.schedule_id?{...x,is_completed:true}:x));setFocusScheduleId('');}catch(e){setError((e as Error).message);}}}}>Tandai agenda selesai <Check size={16}/></button>}
+        </div>
+        <p className="focus-tip"><Timer size={15}/> Kamu bisa menjeda sesi kapan saja. Timer berjalan selama halaman ini terbuka.</p>
+        {error&&<p className="error inline-error">{error}</p>}
+      </section>}
       {(activeTab==='calendar'||activeTab==='agenda')&&<section className="planner">
         <div className="planner-head"><div><p className="eyebrow">{activeTab==='calendar'?'PETA WAKTU':'DAFTAR KEGIATAN'}</p><h2>{activeTab==='calendar'?'Kalender kegiatan':view==='day'?'Agenda harian':view==='week'?'Agenda pekanan':'Agenda bulanan'}</h2></div><div className="planner-actions"><button className={'notification-button ' + (notificationsEnabled?'is-enabled':'')} onClick={enableNotifications}>{notificationsEnabled?'Perangkat terdaftar':'Aktifkan notifikasi'}</button><button className="primary add-button" onClick={()=>openEditor()}><Plus size={17}/> <span>Tambah jadwal</span></button></div></div>
         {activeTab==='agenda'&&<div className="view-row"><div className="tabs">{(['day','week','month'] as const).map(v=><button className={view===v?'active':''} onClick={()=>setView(v)} key={v}>{v==='day'?'Harian':v==='week'?'Pekan': 'Bulan'}</button>)}</div><div className="date-nav"><button onClick={()=>moveDate(-1)} aria-label="Sebelumnya"><ArrowLeft size={16}/></button><strong>{view==='day'?fullDate(selected):view==='week'?weekLabel:monthName.format(dateFromISO(selected))}</strong><button onClick={()=>moveDate(1)} aria-label="Berikutnya"><ArrowRight size={16}/></button><button className="today-button" onClick={()=>setSelected(iso(today))}>Hari ini</button></div></div>}
