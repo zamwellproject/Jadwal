@@ -55,3 +55,67 @@
 .category-track i{display:block;height:100%;background:#555}
 .stats-empty{font-size:11px;color:var(--muted);line-height:1.6;margin:22px 0 4px}
 @media(max-width:640px){.dashboard-section{margin-bottom:38px}.stats-cards{gap:7px}.stat-card{padding:13px 11px;min-height:105px;gap:7px}.stat-card span{font-size:9px;line-height:1.4}.stat-card strong{font-size:25px}.stat-card small{font-size:9px;line-height:1.4}.stats-panels{grid-template-columns:1fr;gap:9px}.stats-panel{padding:17px 15px}.weekly-chart{gap:7px}.chart-track{width:min(100%,27px)}}
+
+/* Stage 3 — Quranify-inspired calm, tactile UI */
+:root{--paper:#f5f5f3;--ink:#111210;--muted:#777972;--line:#e7e7e2;--accent:#aaa18f;--shadow-soft:0 8px 26px rgba(20,20,18,.055);--shadow-card:0 3px 10px rgba(20,20,18,.035),0 14px 34px rgba(20,20,18,.045);--shadow-float:0 18px 48px rgba(20,20,18,.13)}
+button,a{-webkit-tap-highlight-color:transparent}
+button{transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #8f887a;outline-offset:3px}
+.primary{border-radius:13px;box-shadow:0 5px 12px rgba(17,18,16,.12),inset 0 1px 0 rgba(255,255,255,.08);padding-inline:18px}
+.primary:hover{transform:translateY(-2px);box-shadow:0 9px 18px rgba(17,18,16,.16);background:#30312e}
+.primary:active,button:active{transform:scale(.975)}
+.secondary,.today-button,.notification-button,.template-row button,.agenda-filters select{border-radius:11px}
+.secondary:hover,.today-button:hover,.notification-button:hover,.template-row button:hover{background:#ededeb;border-color:#d6d6d0}
+.add-button{border-radius:14px;min-width:148px}
+.topbar{background:rgba(250,250,249,.86);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);position:sticky;top:0;z-index:8;box-shadow:0 1px 0 rgba(20,20,18,.025)}
+.avatar{width:38px;height:38px;border:1px solid rgba(20,20,18,.06);box-shadow:0 3px 9px rgba(20,20,18,.08)}
+.avatar:hover{transform:translateY(-2px);box-shadow:0 7px 15px rgba(20,20,18,.12)}
+.account-menu{border-radius:17px;box-shadow:var(--shadow-float);animation:menu-in .18s ease both}
+.welcome{animation:rise-in .5s cubic-bezier(.2,.8,.2,1) both}
+.welcome-mark{width:58px;height:58px;border:1px solid #e6e4de;background:linear-gradient(145deg,#fff,#eeede8);box-shadow:0 8px 22px rgba(20,20,18,.06),inset 0 1px 0 #fff;transition:transform .3s ease,box-shadow .3s ease}
+.welcome-mark:hover{transform:rotate(-7deg) scale(1.04);box-shadow:0 12px 28px rgba(20,20,18,.1)}
+.progress-panel{border:1px solid rgba(20,20,18,.035);border-radius:24px;background:linear-gradient(135deg,#eeeee9,#e9e9e4);box-shadow:var(--shadow-soft);position:relative;overflow:hidden}
+.progress-panel:after{content:"";position:absolute;width:190px;height:190px;border:1px solid rgba(255,255,255,.45);border-radius:50%;right:-80px;top:-115px;pointer-events:none}
+.ring{filter:drop-shadow(0 4px 7px rgba(20,20,18,.08));transition:filter .25s ease,transform .25s ease}
+.ring-card:hover .ring{transform:scale(1.045);filter:drop-shadow(0 7px 10px rgba(20,20,18,.12))}
+.stat-card,.stats-panel{border:1px solid rgba(20,20,18,.055);border-radius:19px;box-shadow:var(--shadow-card);transition:transform .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s ease,border-color .24s ease}
+.stat-card:hover,.stats-panel:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(20,20,18,.055),0 20px 38px rgba(20,20,18,.07);border-color:#dcdcd5}
+.stat-card strong{letter-spacing:-.075em}
+.chart-track,.category-track,.chart-bar,.category-track i{border-radius:99px}
+.chart-bar{background:linear-gradient(180deg,#20211f,#777870)}
+.category-track i{background:linear-gradient(90deg,#33342f,#8d8e86)}
+.planner{background:rgba(255,255,255,.62);border:1px solid rgba(20,20,18,.045);border-radius:24px;padding:25px;box-shadow:var(--shadow-soft)}
+.tabs{background:#eeefec;border:1px solid #e7e8e4;border-radius:13px;padding:4px}
+.tabs button{border-radius:10px;padding:8px 14px}
+.tabs button.active{background:#fff;box-shadow:0 2px 7px rgba(20,20,18,.09);color:#171815}
+.date-nav>button:not(.today-button){width:32px;height:32px;border:1px solid transparent;border-radius:10px;display:grid;place-items:center}
+.date-nav>button:not(.today-button):hover{background:#fff;border-color:var(--line);color:var(--ink)}
+.week-strip button,.month-grid button{border-radius:15px;transition:transform .2s ease,background .2s ease,border-color .2s ease,box-shadow .2s ease}
+.week-strip button:hover,.month-grid button:hover{background:#fff;border-color:#e5e4de;transform:translateY(-2px);box-shadow:0 5px 14px rgba(20,20,18,.06)}
+.week-strip button.chosen,.month-grid button.chosen{background:#20211f;color:#fff;border-color:#20211f;box-shadow:0 5px 14px rgba(20,20,18,.16)}
+.week-strip button.chosen span,.week-strip button.chosen small{color:#d4d4cf}
+.week-strip button.chosen i,.month-grid button.chosen i{background:#fff}
+.agenda-item{border-radius:15px;margin:4px 0;padding:15px 12px;border:1px solid transparent;transition:background .2s ease,border-color .2s ease,transform .2s ease,box-shadow .2s ease}
+.agenda-item:hover{background:#fff;border-color:#ecece7;transform:translateX(2px);box-shadow:0 5px 16px rgba(20,20,18,.045)}
+.check-button{width:23px;height:23px;border-color:#c7c8c1;transition:background .2s ease,transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.check-button:hover{transform:scale(1.1);border-color:#777}
+.is-done .check-button{box-shadow:0 3px 8px rgba(20,20,18,.18)}
+.more-button{width:30px;height:30px;border-radius:10px;display:grid;place-items:center}
+.more-button:hover,.icon-button:hover{background:#ecece8;color:#222;border-radius:10px}
+.agenda-day-heading{border:0;padding:15px 10px 9px}
+.empty-state{border:1px dashed #deded8;border-radius:18px;margin-top:12px;background:rgba(255,255,255,.55)}
+.modal-backdrop{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);animation:fade-in .18s ease both}
+.editor{border:1px solid rgba(20,20,18,.06);border-radius:24px;box-shadow:var(--shadow-float);animation:editor-in .24s cubic-bezier(.2,.8,.2,1) both}
+.editor input,.editor select,.login-form input{border-radius:11px;transition:border-color .2s ease,box-shadow .2s ease,background .2s ease}
+.editor input:focus,.editor select:focus,.login-form input:focus{border-color:#888477;box-shadow:0 0 0 3px rgba(150,143,126,.12)}
+.template-row button{border-radius:999px;background:#fff;padding:8px 12px}
+.notification-button.is-enabled{background:#e8ece7;border-color:#dce4da;color:#354236}
+.login-shell{animation:rise-in .5s cubic-bezier(.2,.8,.2,1) both}
+.login-form .primary{min-height:48px;border-radius:14px}
+@keyframes rise-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
+@keyframes editor-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes menu-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:640px){.planner{padding:17px 13px;border-radius:20px}.progress-panel{border-radius:20px}.stat-card,.stats-panel{border-radius:16px}.agenda-item{padding:13px 7px}.welcome-mark{width:48px;height:48px}.add-button{min-width:0;border-radius:12px}.tabs button{padding:8px 11px}}
+@media(hover:none){.stat-card:hover,.stats-panel:hover,.agenda-item:hover,.week-strip button:hover,.month-grid button:hover{transform:none;box-shadow:var(--shadow-card)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
