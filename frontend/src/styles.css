@@ -702,3 +702,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .agenda-item.is-dragging{opacity:.38;transform:scale(.985)}
 .agenda-day-group.drop-target{background:rgba(128,128,128,.08);outline:1px dashed #9b9b91;outline-offset:3px;border-radius:13px}
 @media(prefers-reduced-motion:reduce){.agenda-item,.agenda-day-group{transition:none}}
+
+.week-strip button.drop-target,.month-grid button.drop-target{background:rgba(128,128,128,.16);outline:1px dashed #9b9b91;outline-offset:1px;border-radius:11px}
+:root[data-theme="dark"] .week-strip button.drop-target,:root[data-theme="dark"] .month-grid button.drop-target{background:#3a3b33;outline-color:#c2c2b5}
